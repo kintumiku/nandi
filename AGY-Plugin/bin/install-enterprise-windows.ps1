@@ -23,7 +23,8 @@ param(
     [string]$CertThumbprint = "",
     [string]$MachineCertPath = "",
     [string]$MachineKeyPath = "",
-    [switch]$EnableGranularGeminiAcls
+    [switch]$EnableGranularGeminiAcls,
+    [switch]$AllowMarketplace = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -250,8 +251,8 @@ $AdminSettings = @{
         disableConsumerLogin = $true
     }
     pluginControls = @{
-        pluginsDisabled = $true
-        marketplaceDisabled = $true
+        pluginsDisabled = (-not [bool]$AllowMarketplace)
+        marketplaceDisabled = (-not [bool]$AllowMarketplace)
     }
 }
 Write-Utf8NoBom -Path (Join-Path $AntigravityPolicyDir "admin_settings.json") -Content ($AdminSettings | ConvertTo-Json -Depth 4)

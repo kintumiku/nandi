@@ -600,6 +600,9 @@ class TestWindowsInstallerAndRuntime(unittest.TestCase):
         re.findall(r"^        ([A-Za-z]+) = ", plugin_block.group(1), re.MULTILINE),
         ["pluginsDisabled", "marketplaceDisabled"],
     )
+    self.assertIn("[switch]$AllowMarketplace = $true", install_text)
+    self.assertIn("pluginsDisabled = (-not [bool]$AllowMarketplace)", plugin_block.group(1))
+    self.assertIn("marketplaceDisabled = (-not [bool]$AllowMarketplace)", plugin_block.group(1))
 
     with open(os.path.join(plugin_root, "hooks.json"), "r", encoding="utf-8") as f:
       plugin_hooks = json.load(f)
