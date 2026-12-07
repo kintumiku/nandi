@@ -623,6 +623,9 @@ class TestWindowsInstallerAndRuntime(unittest.TestCase):
     self.assertIn('^-NonI', install_non_comment)
     self.assertIn('Checked Python installations (all incompatible):', install_text)
     self.assertIn('Offline pip install failed (exit $LASTEXITCODE) using $PythonInfo', install_text)
+    self.assertIn('New-Object -ComObject WScript.Shell', install_non_comment)
+    self.assertIn(r'Microsoft\Windows\Start Menu\Programs', install_non_comment)
+    self.assertIn('Antigravity.lnk', install_non_comment)
 
     bundle_path = os.path.join(repo_root, "AGY-Plugin", "bin", "build-offline-bundle.ps1")
     with open(bundle_path, "r", encoding="utf-8-sig") as f:

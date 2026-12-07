@@ -351,6 +351,25 @@ $AppUpdateYml = Join-Path $AntigravityDir "resources\app-update.yml"
 if (Test-Path $AppUpdateYml -PathType Leaf) {
     Remove-Item -Path $AppUpdateYml -Force
 }
+$AgyExe = Join-Path $AntigravityDir "Antigravity.exe"
+if (Test-Path $AgyExe -PathType Leaf) {
+    $WshShell = New-Object -ComObject WScript.Shell
+    foreach ($ScDir in @(
+        (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs"),
+        (Join-Path $env:PUBLIC "Desktop")
+    )) {
+        if (-not [string]::IsNullOrWhiteSpace($ScDir)) {
+            if (-not (Test-Path $ScDir -PathType Container)) {
+                New-Item -ItemType Directory -Path $ScDir -Force | Out-Null
+            }
+            $Lnk = $WshShell.CreateShortcut((Join-Path $ScDir "Antigravity.lnk"))
+            $Lnk.TargetPath = $AgyExe
+            $Lnk.WorkingDirectory = $AntigravityDir
+            $Lnk.IconLocation = "$AgyExe,0"
+            $Lnk.Save()
+        }
+    }
+}
 
 $NeedCryptography = (-not [string]::IsNullOrWhiteSpace($MachineCertPath))
 $WheelPyInfo = Get-RequiredWheelPythonInfo -WheelDirPath $WheelsDir
