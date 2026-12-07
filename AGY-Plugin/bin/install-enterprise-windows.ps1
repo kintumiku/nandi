@@ -1,14 +1,8 @@
 ﻿[CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$AuthMode,
-
-    [Parameter(Mandatory = $true)]
-    [ValidatePattern('^(//iam\.googleapis\.com/)?locations/[^/]+/workforcePools/[^/]+/providers/[^/]+$')]
-    [string]$WifProvider,
-
-    [Parameter(Mandatory = $true)]
-    [string]$ProjectId,
+    [string]$AuthMode = "",
+    [string]$WifProvider = "",
+    [string]$ProjectId = "",
     [string]$ProjectNumber = "",
     [string]$IdpTokenExecutable = "",
     [string]$IdpTokenFile = "",
@@ -25,10 +19,136 @@ param(
     [string]$MachineKeyPath = "",
     [string]$PythonPath = "",
     [switch]$EnableGranularGeminiAcls,
-    [switch]$AllowMarketplace = $true
+    [switch]$AllowMarketplace = $true,
+    [Alias("h", "?")]
+    [switch]$Help
 )
 
 $ErrorActionPreference = "Stop"
+
+function Show-Usage {
+    Write-Host @"
+Usage: .\install-enterprise-windows.ps1 -AuthMode <WorkforceOIDC|WorkloadX509> -WifProvider <PROVIDER> -ProjectId <PROJECT_ID> [OPTIONS]
+
+Required for all modes:
+  -AuthMode            WorkforceOIDC (Arch 1) or WorkloadX509 (Arch 2)
+  -WifProvider         locations/global/workforcePools/<POOL>/providers/<PROVIDER>
+  -ProjectId           GCP Project ID
+
+Additional required parameters by mode:
+  WorkforceOIDC:       -ProjectNumber <NUMERIC_PROJECT_NUMBER>
+                       (optional: -IdpTokenFile <PATH> or -IdpTokenExecutable <CMD>)
+  WorkloadX509:        -WorkloadAudience //iam.googleapis.com/projects/<NUM>/locations/global/workloadIdentityPools/<POOL>/providers/<PROV>
+                       (optional: -ServiceAccountEmail <SA_EMAIL> for Option 2A; omit for Option 2B)
+
+Optional flags:
+  -Location            Model Armor region (default: asia-south1)
+  -TemplateId          Model Armor template ID (default: Nandi-compliance-template)
+  -CustomCaPemPath     Manual corporate Root CA PEM file (default: auto-export Windows Root store)
+  -PythonPath          Explicit path to machine-wide 64-bit python.exe
+  -EnableGranularGeminiAcls   Lock %USERPROFILE%\.gemini\config\hooks.json read-only
+  -AllowMarketplace:`$false    Disable Antigravity Plugins and Marketplace (enabled by default)
+  -Help, -h, -?        Show this help message
+"@
+}
+
+if ($Help) {
+    Show-Usage
+    exit 0
+}
+
+$IsInteractive = [Environment]::UserInteractive -and (-not ([Environment]::GetCommandLineArgs() -match '(?i)^-NonI'))
+$WifProviderRegex = '^(//iam\.googleapis\.com/)?locations/[^/]+/workforcePools/[^/]+/providers/[^/]+$'
+$WorkloadAudienceRegex = '^(//iam\.googleapis\.com/)?projects/\d+/locations/global/workloadIdentityPools/[^/]+/providers/[^/]+$'
+
+function Read-RequiredParam {
+    param(
+        [string]$PromptLabel,
+        [string]$ExampleHint,
+        [string]$ValidationRegex = "",
+        [string]$ValidationError = "",
+        [string[]]$AllowedValues = @()
+    )
+    while ($true) {
+        Write-Host ""
+        Write-Host "$PromptLabel" -ForegroundColor Cyan
+        if ($ExampleHint) { Write-Host "  Example: $ExampleHint" -ForegroundColor DarkGray }
+        $Val = (Read-Host "  Value").Trim()
+        if ([string]::IsNullOrWhiteSpace($Val) -or ($Val -eq "YOUR_GCP_PROJECT_ID")) {
+            Write-Host "  [!] A non-empty value is required." -ForegroundColor Yellow
+            continue
+        }
+        if ($AllowedValues.Count -gt 0) {
+            $Matched = $AllowedValues | Where-Object { $_.Equals($Val, [System.StringComparison]::OrdinalIgnoreCase) }
+            if (-not $Matched) {
+                Write-Host "  [!] Expected one of: $($AllowedValues -join ', ')." -ForegroundColor Yellow
+                continue
+            }
+            return ([string]@($Matched)[0])
+        }
+        if ($ValidationRegex -and ($Val -notmatch $ValidationRegex)) {
+            Write-Host "  [!] $ValidationError" -ForegroundColor Yellow
+            continue
+        }
+        return $Val
+    }
+}
+
+$MissingErrors = New-Object System.Collections.Generic.List[string]
+if ([string]::IsNullOrWhiteSpace($AuthMode) -or ($AuthMode -notin @("WorkforceOIDC", "WorkloadX509"))) {
+    if ($IsInteractive -and [string]::IsNullOrWhiteSpace($AuthMode)) {
+        $AuthMode = Read-RequiredParam -PromptLabel "Select AuthMode (WorkforceOIDC or WorkloadX509)" -ExampleHint "WorkforceOIDC" -AllowedValues @("WorkforceOIDC", "WorkloadX509")
+    } else {
+        $MissingErrors.Add("-AuthMode is required and must be 'WorkforceOIDC' or 'WorkloadX509'.")
+    }
+}
+if ([string]::IsNullOrWhiteSpace($WifProvider) -or ($WifProvider -notmatch $WifProviderRegex)) {
+    if ($IsInteractive -and [string]::IsNullOrWhiteSpace($WifProvider)) {
+        $WifProvider = Read-RequiredParam -PromptLabel "Enter Workforce Identity Provider (-WifProvider)" -ExampleHint "locations/global/workforcePools/my-pool/providers/my-provider" -ValidationRegex $WifProviderRegex -ValidationError "Expected format: locations/<loc>/workforcePools/<pool>/providers/<provider>"
+    } else {
+        $MissingErrors.Add("-WifProvider is required (expected: locations/<loc>/workforcePools/<pool>/providers/<provider>).")
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ProjectId) -or ($ProjectId.Trim() -eq "YOUR_GCP_PROJECT_ID")) {
+    if ($IsInteractive -and [string]::IsNullOrWhiteSpace($ProjectId)) {
+        $ProjectId = Read-RequiredParam -PromptLabel "Enter GCP Project ID (-ProjectId)" -ExampleHint "my-gcp-project-id"
+    } else {
+        $MissingErrors.Add("-ProjectId is required (non-empty GCP Project ID).")
+    }
+}
+if ($AuthMode -eq "WorkforceOIDC") {
+    if ($ProjectNumber -notmatch '^\d+$') {
+        if ($IsInteractive -and [string]::IsNullOrWhiteSpace($ProjectNumber)) {
+            $ProjectNumber = Read-RequiredParam -PromptLabel "Enter numeric GCP Project Number (-ProjectNumber)" -ExampleHint "123456789012" -ValidationRegex '^\d+$' -ValidationError "ProjectNumber must be numeric digits only."
+            if ([string]::IsNullOrWhiteSpace($IdpTokenFile) -and [string]::IsNullOrWhiteSpace($IdpTokenExecutable)) {
+                $OptFile = (Read-Host "  Optional -IdpTokenFile path (press Enter to use get-idp-oidc-token.ps1)").Trim()
+                if ($OptFile) { $IdpTokenFile = $OptFile }
+            }
+        } else {
+            $MissingErrors.Add("-ProjectNumber (numeric) is required for AuthMode=WorkforceOIDC.")
+        }
+    }
+} elseif ($AuthMode -eq "WorkloadX509") {
+    if ([string]::IsNullOrWhiteSpace($WorkloadAudience) -or ($WorkloadAudience -notmatch $WorkloadAudienceRegex)) {
+        if ($IsInteractive -and [string]::IsNullOrWhiteSpace($WorkloadAudience)) {
+            $WorkloadAudience = Read-RequiredParam -PromptLabel "Enter Workload Identity Provider Audience (-WorkloadAudience)" -ExampleHint "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/my-pool/providers/my-prov" -ValidationRegex $WorkloadAudienceRegex -ValidationError "Expected: //iam.googleapis.com/projects/<NUMBER>/locations/global/workloadIdentityPools/<POOL>/providers/<PROVIDER>"
+            if ([string]::IsNullOrWhiteSpace($ServiceAccountEmail)) {
+                $OptSa = (Read-Host "  Optional -ServiceAccountEmail for Option 2A (press Enter for Option 2B user cert)").Trim()
+                if ($OptSa) { $ServiceAccountEmail = $OptSa }
+            }
+        } else {
+            $MissingErrors.Add("-WorkloadAudience is required for AuthMode=WorkloadX509 (expected: //iam.googleapis.com/projects/<NUM>/locations/global/workloadIdentityPools/<POOL>/providers/<PROV>).")
+        }
+    }
+}
+if ($MissingErrors.Count -gt 0) {
+    foreach ($ErrLine in $MissingErrors) {
+        Write-Host "[ERROR] $ErrLine" -ForegroundColor Red
+    }
+    Write-Host ""
+    Show-Usage
+    exit 1
+}
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $BundleDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -92,37 +212,60 @@ function Set-YamlQuotedScalar {
     return $YamlText
 }
 
-function Get-RequiredWheelPythonMinor {
+function Get-RequiredWheelPythonInfo {
     param([string]$WheelDirPath)
     $WhlFiles = Get-ChildItem -Path $WheelDirPath -Filter "*.whl" -File -ErrorAction SilentlyContinue
     foreach ($Whl in $WhlFiles) {
         if ($Whl.Name -match '-cp3(\d+)-cp3\1-') {
-            return "3.$($Matches[1])"
+            return @{ Minor = "3.$($Matches[1])"; Wheel = $Whl.Name }
         }
     }
-    return ""
+    return @{ Minor = ""; Wheel = "" }
 }
 
 function Test-SystemPythonX64 {
-    param([string]$ExePath, [string]$RequiredMinor = "")
+    param([string]$ExePath, [string]$RequiredMinor = "", [string]$PinningWheel = "")
     if ([string]::IsNullOrWhiteSpace($ExePath) -or (-not (Test-Path $ExePath -PathType Leaf))) {
-        return $false
+        return @{ Ok = $false; Reason = "file not found" }
     }
-    if (($ExePath -match '\\WindowsApps\\') -or ($ExePath -match '^[A-Za-z]:\\Users\\')) {
-        return $false
+    if ($ExePath -match '\\WindowsApps\\') {
+        return @{ Ok = $false; Reason = "rejected Microsoft Store alias (WindowsApps); machine-wide install required" }
     }
-    $PyCheck = if ($RequiredMinor -match '^3\.(\d+)$') {
-        $ReqMinorInt = $Matches[1]
-        "import struct, sys; sys.exit(0 if sys.version_info[:2] == (3, $ReqMinorInt) and struct.calcsize('P') == 8 else 1)"
-    } else {
-        "import struct, sys; sys.exit(0 if sys.version_info[:2] >= (3, 9) and struct.calcsize('P') == 8 else 1)"
+    if ($ExePath -match '^[A-Za-z]:\\Users\\') {
+        return @{ Ok = $false; Reason = "rejected per-user path (C:\Users\...); machine-wide install required" }
     }
-    & $ExePath -c $PyCheck
-    return ($LASTEXITCODE -eq 0)
+    $ProbeOut = @(& $ExePath -c "import struct, sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))" 2>$null)
+    if (($LASTEXITCODE -ne 0) -or ($ProbeOut.Count -eq 0)) {
+        return @{ Ok = $false; Reason = "failed to execute python probe (exit $LASTEXITCODE)" }
+    }
+    $Parts = ([string]$ProbeOut[0]).Trim().Split('|')
+    if ($Parts.Count -ne 2) {
+        return @{ Ok = $false; Reason = "unexpected version probe output '$($ProbeOut[0])'" }
+    }
+    $FoundVer = $Parts[0]
+    $Bits = $Parts[1]
+    if ($Bits -ne "64") {
+        return @{ Ok = $false; Reason = "Python $FoundVer is ${Bits}-bit; 64-bit required" }
+    }
+    $VerParts = $FoundVer.Split('.')
+    $MajorInt = [int]$VerParts[0]
+    $MinorInt = [int]$VerParts[1]
+    if ($RequiredMinor -match '^3\.(\d+)$') {
+        $ReqMinorInt = [int]$Matches[1]
+        if (($MajorInt -ne 3) -or ($MinorInt -ne $ReqMinorInt)) {
+            $WhyPin = if ($PinningWheel) { " (pinned by wheel $PinningWheel)" } else { "" }
+            return @{ Ok = $false; Reason = "Python $FoundVer (64-bit) does not match required Python $RequiredMinor$WhyPin" }
+        }
+        return @{ Ok = $true; Reason = "Python $FoundVer (64-bit)" }
+    }
+    if (($MajorInt -lt 3) -or (($MajorInt -eq 3) -and ($MinorInt -lt 9))) {
+        return @{ Ok = $false; Reason = "Python $FoundVer (64-bit) is below minimum supported Python 3.9" }
+    }
+    return @{ Ok = $true; Reason = "Python $FoundVer (64-bit)" }
 }
 
 function Resolve-SystemPython {
-    param([string]$PreferredPath = "", [string]$RequiredMinor = "")
+    param([string]$PreferredPath = "", [string]$RequiredMinor = "", [string]$PinningWheel = "")
     $Candidates = New-Object System.Collections.Generic.List[string]
     if (-not [string]::IsNullOrWhiteSpace($PreferredPath)) {
         $Candidates.Add($PreferredPath)
@@ -153,10 +296,19 @@ function Resolve-SystemPython {
             $Candidates.Add($Hit.Source)
         }
     }
+    $Rejections = New-Object System.Collections.Generic.List[string]
     foreach ($Candidate in $Candidates) {
-        if (Test-SystemPythonX64 -ExePath $Candidate -RequiredMinor $RequiredMinor) { return $Candidate }
+        $Check = Test-SystemPythonX64 -ExePath $Candidate -RequiredMinor $RequiredMinor -PinningWheel $PinningWheel
+        if ($Check.Ok) {
+            return @{ Path = $Candidate; Info = $Check.Reason; Rejections = $Rejections }
+        }
+        if (Test-Path $Candidate -PathType Leaf) {
+            $Rejections.Add("  - ${Candidate}: $($Check.Reason)")
+        } elseif (-not [string]::IsNullOrWhiteSpace($PreferredPath) -and ($Candidate -eq $PreferredPath)) {
+            $Rejections.Add("  - ${Candidate}: $($Check.Reason)")
+        }
     }
-    return ""
+    return @{ Path = ""; Info = ""; Rejections = $Rejections }
 }
 
 # Stage 0: Validate bundle contents and channel-specific parameters upfront.
@@ -201,8 +353,13 @@ if (Test-Path $AppUpdateYml -PathType Leaf) {
 }
 
 $NeedCryptography = (-not [string]::IsNullOrWhiteSpace($MachineCertPath))
-$RequiredPyMinor = Get-RequiredWheelPythonMinor -WheelDirPath $WheelsDir
-$PythonExe = Resolve-SystemPython -PreferredPath $PythonPath -RequiredMinor $RequiredPyMinor
+$WheelPyInfo = Get-RequiredWheelPythonInfo -WheelDirPath $WheelsDir
+$RequiredPyMinor = $WheelPyInfo.Minor
+$PinningWheel = $WheelPyInfo.Wheel
+$ReqLabel = if ($RequiredPyMinor) { "$RequiredPyMinor (required by $PinningWheel)" } else { ">= 3.9" }
+$PyResolution = Resolve-SystemPython -PreferredPath $PythonPath -RequiredMinor $RequiredPyMinor -PinningWheel $PinningWheel
+$PythonExe = $PyResolution.Path
+$PythonInfo = $PyResolution.Info
 if (-not $PythonExe) {
     $PyInstaller = Join-Path $BundleDir "python-amd64.exe"
     if (-not (Test-Path $PyInstaller -PathType Leaf)) {
@@ -210,19 +367,25 @@ if (-not $PythonExe) {
         if ($PyMatches.Count -gt 0) { $PyInstaller = $PyMatches[0].FullName }
     }
     if (-not (Test-Path $PyInstaller -PathType Leaf)) {
-        $ReqLabel = if ($RequiredPyMinor) { $RequiredPyMinor } else { ">= 3.9" }
-        throw "No compatible 64-bit machine-wide Python ($ReqLabel) found and no Python installer (python-amd64.exe / python-*-amd64.exe) in $BundleDir."
+        $RejDetail = if ($PyResolution.Rejections.Count -gt 0) {
+            "`nChecked Python installations (all incompatible):`n" + ($PyResolution.Rejections -join "`n")
+        } else {
+            "`nNo machine-wide Python installations were found."
+        }
+        throw "No compatible 64-bit machine-wide Python $ReqLabel found and no Python installer (python-amd64.exe / python-*-amd64.exe) in $BundleDir.$RejDetail`nFix: rebuild the bundle with 'build-offline-bundle.ps1 -PythonVersion <XY>' to match the laptop's Python, stage a matching python-amd64.exe in the bundle, or pass -PythonPath <path>."
     }
     $PyProc = Start-Process -FilePath $PyInstaller -ArgumentList "/quiet", "InstallAllUsers=1", "PrependPath=0", "Include_test=0", "Include_launcher=0", "InstallLauncherAllUsers=0", "TargetDir=`"$BundledPythonDir`"" -Wait -PassThru
     if ($PyProc.ExitCode -ne 0) {
-        throw "Python installer failed with exit code $($PyProc.ExitCode). Inspect %TEMP%\Python*.log or C:\Windows\Temp\Python*.log for details."
+        throw "Python installer ($PyInstaller) failed with exit code $($PyProc.ExitCode). Inspect %TEMP%\Python*.log or C:\Windows\Temp\Python*.log for details."
     }
     $PythonExe = Join-Path $BundledPythonDir "python.exe"
-    if (-not (Test-SystemPythonX64 -ExePath $PythonExe -RequiredMinor $RequiredPyMinor)) {
-        $ReqLabel = if ($RequiredPyMinor) { $RequiredPyMinor } else { ">= 3.9" }
-        throw "Installed Python at $PythonExe did not pass 64-bit Python ($ReqLabel) verification."
+    $PostCheck = Test-SystemPythonX64 -ExePath $PythonExe -RequiredMinor $RequiredPyMinor -PinningWheel $PinningWheel
+    if (-not $PostCheck.Ok) {
+        throw "Installed Python at $PythonExe is incompatible ($($PostCheck.Reason)). Expected 64-bit Python $ReqLabel. Rebuild the bundle with matching -PythonVersion and -PythonInstaller."
     }
+    $PythonInfo = $PostCheck.Reason
 }
+Write-Host "  Using $PythonInfo at $PythonExe"
 
 # Stage 2: Anti-squatting directories, plugin staging, and offline .venv.
 Write-Host "[Stage 2/6] Staging Nandi plugin and building offline Python .venv..."
@@ -256,7 +419,8 @@ if ($NeedCryptography -and (Get-ChildItem -Path $WheelsDir -Filter "cryptography
 }
 & $VenvPython -m pip install --no-index --find-links $WheelsDir @($PipPackages.ToArray())
 if ($LASTEXITCODE -ne 0) {
-    throw "Offline pip install from $WheelsDir failed with exit code $LASTEXITCODE"
+    $WheelNames = @(Get-ChildItem -Path $WheelsDir -Filter "*.whl" -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ", "
+    throw "Offline pip install failed (exit $LASTEXITCODE) using $PythonInfo ($PythonExe) against wheels in ${WheelsDir}: [$WheelNames]. Ensure the bundle was built with 'build-offline-bundle.ps1 -PythonVersion <XY>' matching this Python version."
 }
 
 # Stage 3: Dual Corporate Root CA Bundle (Automatic Cert:\LocalMachine\Root or Manual PEM).
