@@ -600,9 +600,9 @@ class TestWindowsInstallerAndRuntime(unittest.TestCase):
         re.findall(r"^        ([A-Za-z]+) = ", plugin_block.group(1), re.MULTILINE),
         ["pluginsDisabled", "marketplaceDisabled"],
     )
-    self.assertIn("[switch]$AllowMarketplace = $true", install_text)
-    self.assertIn("pluginsDisabled = (-not [bool]$AllowMarketplace)", plugin_block.group(1))
-    self.assertIn("marketplaceDisabled = (-not [bool]$AllowMarketplace)", plugin_block.group(1))
+    self.assertIn("[switch]$DisableMarketplace", install_text)
+    self.assertIn("pluginsDisabled = [bool]$DisableMarketplace", plugin_block.group(1))
+    self.assertIn("marketplaceDisabled = [bool]$DisableMarketplace", plugin_block.group(1))
     self.assertIn('PrependPath=0', install_non_comment)
     self.assertNotIn('PrependPath=1', install_non_comment)
     self.assertIn('Include_launcher=0', install_non_comment)

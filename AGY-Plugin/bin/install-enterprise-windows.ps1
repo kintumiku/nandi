@@ -19,7 +19,7 @@ param(
     [string]$MachineKeyPath = "",
     [string]$PythonPath = "",
     [switch]$EnableGranularGeminiAcls,
-    [switch]$AllowMarketplace = $true,
+    [switch]$DisableMarketplace,
     [Alias("h", "?")]
     [switch]$Help
 )
@@ -47,7 +47,7 @@ Optional flags:
   -CustomCaPemPath     Manual corporate Root CA PEM file (default: auto-export Windows Root store)
   -PythonPath          Explicit path to machine-wide 64-bit python.exe
   -EnableGranularGeminiAcls   Lock %USERPROFILE%\.gemini\config\hooks.json read-only
-  -AllowMarketplace:`$false    Disable Antigravity Plugins and Marketplace (enabled by default)
+  -DisableMarketplace  Disable Antigravity Plugins and Marketplace (enabled by default)
   -Help, -h, -?        Show this help message
 "@
 }
@@ -466,8 +466,8 @@ $AdminSettings = @{
         disableConsumerLogin = $true
     }
     pluginControls = @{
-        pluginsDisabled = (-not [bool]$AllowMarketplace)
-        marketplaceDisabled = (-not [bool]$AllowMarketplace)
+        pluginsDisabled = [bool]$DisableMarketplace
+        marketplaceDisabled = [bool]$DisableMarketplace
     }
 }
 Write-Utf8NoBom -Path (Join-Path $AntigravityPolicyDir "admin_settings.json") -Content ($AdminSettings | ConvertTo-Json -Depth 4)
