@@ -603,6 +603,22 @@ class TestWindowsInstallerAndRuntime(unittest.TestCase):
     self.assertIn("[switch]$AllowMarketplace = $true", install_text)
     self.assertIn("pluginsDisabled = (-not [bool]$AllowMarketplace)", plugin_block.group(1))
     self.assertIn("marketplaceDisabled = (-not [bool]$AllowMarketplace)", plugin_block.group(1))
+    self.assertIn('PrependPath=0', install_non_comment)
+    self.assertNotIn('PrependPath=1', install_non_comment)
+    self.assertIn('Include_launcher=0', install_non_comment)
+    self.assertIn('InstallLauncherAllUsers=0', install_non_comment)
+    self.assertIn(r'$BundledPythonDir = "C:\Program Files\NandiPython"', install_text)
+    self.assertIn('TargetDir=`"$BundledPythonDir`"', install_non_comment)
+    self.assertNotIn('"TargetDir=$BundledPythonDir"', install_non_comment)
+    self.assertIn(r'HKLM:\SOFTWARE\Python\PythonCore', install_text)
+    self.assertIn('sys.version_info[:2] >= (3, 9)', install_text)
+    self.assertIn('function Get-RequiredWheelPythonMinor', install_text)
+    self.assertNotIn('-NeedCryptography', install_non_comment)
+
+    bundle_path = os.path.join(repo_root, "AGY-Plugin", "bin", "build-offline-bundle.ps1")
+    with open(bundle_path, "r", encoding="utf-8-sig") as f:
+      bundle_text = f.read()
+    self.assertIn("python-amd64.exe", bundle_text)
 
     with open(os.path.join(plugin_root, "hooks.json"), "r", encoding="utf-8") as f:
       plugin_hooks = json.load(f)

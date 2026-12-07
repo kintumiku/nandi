@@ -23,6 +23,7 @@ param(
     [string]$CertThumbprint = "",
     [string]$MachineCertPath = "",
     [string]$MachineKeyPath = "",
+    [string]$PythonPath = "",
     [switch]$EnableGranularGeminiAcls,
     [switch]$AllowMarketplace = $true
 )
@@ -36,6 +37,7 @@ $ProgramDataRoot = "C:\ProgramData\Nandi"
 $HelperBinDir = Join-Path $ProgramDataRoot "bin"
 $AntigravityDir = "C:\Program Files\Google\Antigravity"
 $AntigravityPolicyDir = "C:\ProgramData\Antigravity"
+$BundledPythonDir = "C:\Program Files\NandiPython"
 
 function Write-Utf8NoBom {
     param([string]$Path, [string]$Content)
@@ -90,28 +92,69 @@ function Set-YamlQuotedScalar {
     return $YamlText
 }
 
-function Test-Python312x64 {
-    param([string]$ExePath)
+function Get-RequiredWheelPythonMinor {
+    param([string]$WheelDirPath)
+    $WhlFiles = Get-ChildItem -Path $WheelDirPath -Filter "*.whl" -File -ErrorAction SilentlyContinue
+    foreach ($Whl in $WhlFiles) {
+        if ($Whl.Name -match '-cp3(\d+)-cp3\1-') {
+            return "3.$($Matches[1])"
+        }
+    }
+    return ""
+}
+
+function Test-SystemPythonX64 {
+    param([string]$ExePath, [string]$RequiredMinor = "")
     if ([string]::IsNullOrWhiteSpace($ExePath) -or (-not (Test-Path $ExePath -PathType Leaf))) {
         return $false
     }
     if (($ExePath -match '\\WindowsApps\\') -or ($ExePath -match '^[A-Za-z]:\\Users\\')) {
         return $false
     }
-    & $ExePath -c "import struct, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and struct.calcsize('P') == 8 else 1)"
+    $PyCheck = if ($RequiredMinor -match '^3\.(\d+)$') {
+        $ReqMinorInt = $Matches[1]
+        "import struct, sys; sys.exit(0 if sys.version_info[:2] == (3, $ReqMinorInt) and struct.calcsize('P') == 8 else 1)"
+    } else {
+        "import struct, sys; sys.exit(0 if sys.version_info[:2] >= (3, 9) and struct.calcsize('P') == 8 else 1)"
+    }
+    & $ExePath -c $PyCheck
     return ($LASTEXITCODE -eq 0)
 }
 
-function Resolve-SystemPython312 {
+function Resolve-SystemPython {
+    param([string]$PreferredPath = "", [string]$RequiredMinor = "")
     $Candidates = New-Object System.Collections.Generic.List[string]
-    $Candidates.Add("C:\Program Files\Python312\python.exe")
+    if (-not [string]::IsNullOrWhiteSpace($PreferredPath)) {
+        $Candidates.Add($PreferredPath)
+    }
+    $Candidates.Add((Join-Path $BundledPythonDir "python.exe"))
+
+    $RegBase = "HKLM:\SOFTWARE\Python\PythonCore"
+    if (Test-Path $RegBase) {
+        $VerKeys = Get-ChildItem -Path $RegBase -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+        foreach ($Vk in $VerKeys) {
+            $IpKey = Join-Path $Vk.PSPath "InstallPath"
+            if (Test-Path $IpKey) {
+                $Props = Get-ItemProperty -Path $IpKey -ErrorAction SilentlyContinue
+                $Exe = if ($Props.ExecutablePath) { [string]$Props.ExecutablePath }
+                       elseif ($Props.'(default)') { Join-Path ([string]$Props.'(default)') "python.exe" }
+                       else { "" }
+                if ($Exe -and (-not $Candidates.Contains($Exe))) { $Candidates.Add($Exe) }
+            }
+        }
+    }
+
+    foreach ($Dir in (Get-ChildItem -Path "C:\Program Files" -Directory -Filter "Python3*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+        $Exe = Join-Path $Dir.FullName "python.exe"
+        if (-not $Candidates.Contains($Exe)) { $Candidates.Add($Exe) }
+    }
     foreach ($Hit in (Get-Command python.exe -All -ErrorAction SilentlyContinue)) {
         if ($Hit.Source -and (-not $Candidates.Contains($Hit.Source))) {
             $Candidates.Add($Hit.Source)
         }
     }
     foreach ($Candidate in $Candidates) {
-        if (Test-Python312x64 -ExePath $Candidate) { return $Candidate }
+        if (Test-SystemPythonX64 -ExePath $Candidate -RequiredMinor $RequiredMinor) { return $Candidate }
     }
     return ""
 }
@@ -143,8 +186,8 @@ if (-not (Test-Path $SrcChannelModule -PathType Leaf)) {
 $WifProviderName = $WifProvider -replace '^//iam\.googleapis\.com/', ''
 $TokenFileSetting = Test-ChannelParameters
 
-# Stage 1: Silent Antigravity (NSIS /S) and 64-bit Python 3.12 installation.
-Write-Host "[Stage 1/6] Installing Antigravity and verifying 64-bit Python 3.12..."
+# Stage 1: Silent Antigravity (NSIS /S) and 64-bit Python (>= 3.9) verification/installation.
+Write-Host "[Stage 1/6] Installing Antigravity and verifying 64-bit Python (>= 3.9)..."
 $AgyInstaller = Join-Path $BundleDir "Antigravity-x64.exe"
 if (Test-Path $AgyInstaller -PathType Leaf) {
     $AgyProc = Start-Process -FilePath $AgyInstaller -ArgumentList "/S", "/ALLUSERS", "/NORESTART", "/D=$AntigravityDir" -Wait -PassThru
@@ -157,19 +200,27 @@ if (Test-Path $AppUpdateYml -PathType Leaf) {
     Remove-Item -Path $AppUpdateYml -Force
 }
 
-$PythonExe = Resolve-SystemPython312
+$NeedCryptography = (-not [string]::IsNullOrWhiteSpace($MachineCertPath))
+$RequiredPyMinor = Get-RequiredWheelPythonMinor -WheelDirPath $WheelsDir
+$PythonExe = Resolve-SystemPython -PreferredPath $PythonPath -RequiredMinor $RequiredPyMinor
 if (-not $PythonExe) {
-    $PyInstaller = Join-Path $BundleDir "python-3.12-amd64.exe"
+    $PyInstaller = Join-Path $BundleDir "python-amd64.exe"
     if (-not (Test-Path $PyInstaller -PathType Leaf)) {
-        throw "64-bit machine-wide Python 3.12 is not installed and $PyInstaller was not found in bundle."
+        $PyMatches = @(Get-ChildItem -Path $BundleDir -Filter "python-*-amd64.exe" -File -ErrorAction SilentlyContinue)
+        if ($PyMatches.Count -gt 0) { $PyInstaller = $PyMatches[0].FullName }
     }
-    $PyProc = Start-Process -FilePath $PyInstaller -ArgumentList "/quiet", "InstallAllUsers=1", "PrependPath=1", "Include_test=0" -Wait -PassThru
+    if (-not (Test-Path $PyInstaller -PathType Leaf)) {
+        $ReqLabel = if ($RequiredPyMinor) { $RequiredPyMinor } else { ">= 3.9" }
+        throw "No compatible 64-bit machine-wide Python ($ReqLabel) found and no Python installer (python-amd64.exe / python-*-amd64.exe) in $BundleDir."
+    }
+    $PyProc = Start-Process -FilePath $PyInstaller -ArgumentList "/quiet", "InstallAllUsers=1", "PrependPath=0", "Include_test=0", "Include_launcher=0", "InstallLauncherAllUsers=0", "TargetDir=`"$BundledPythonDir`"" -Wait -PassThru
     if ($PyProc.ExitCode -ne 0) {
-        throw "Python installer failed with exit code $($PyProc.ExitCode)"
+        throw "Python installer failed with exit code $($PyProc.ExitCode). Inspect %TEMP%\Python*.log or C:\Windows\Temp\Python*.log for details."
     }
-    $PythonExe = "C:\Program Files\Python312\python.exe"
-    if (-not (Test-Python312x64 -ExePath $PythonExe)) {
-        throw "Installed Python at $PythonExe did not pass 64-bit Python 3.12 verification."
+    $PythonExe = Join-Path $BundledPythonDir "python.exe"
+    if (-not (Test-SystemPythonX64 -ExePath $PythonExe -RequiredMinor $RequiredPyMinor)) {
+        $ReqLabel = if ($RequiredPyMinor) { $RequiredPyMinor } else { ">= 3.9" }
+        throw "Installed Python at $PythonExe did not pass 64-bit Python ($ReqLabel) verification."
     }
 }
 
@@ -200,7 +251,7 @@ $PipPackages = New-Object System.Collections.Generic.List[string]
 foreach ($BasePkg in @("google-auth", "requests", "urllib3", "certifi")) {
     $PipPackages.Add($BasePkg)
 }
-if (Get-ChildItem -Path $WheelsDir -Filter "cryptography*" -File -ErrorAction SilentlyContinue) {
+if ($NeedCryptography -and (Get-ChildItem -Path $WheelsDir -Filter "cryptography*" -File -ErrorAction SilentlyContinue)) {
     $PipPackages.Add("cryptography")
 }
 & $VenvPython -m pip install --no-index --find-links $WheelsDir @($PipPackages.ToArray())

@@ -10,6 +10,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$NormalizedPyVer = ($PythonVersion -replace '\.', '').Trim()
+if ($NormalizedPyVer -notmatch '^\d{2,3}$') {
+    throw "Invalid -PythonVersion '$PythonVersion'. Expected e.g. '312' or '3.15'."
+}
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PluginRoot = Split-Path -Parent $ScriptDir
@@ -28,7 +32,7 @@ if ($FullOutputDir.Equals($FullPluginRoot, [System.StringComparison]::OrdinalIgn
 
 $OptionalFiles = New-Object System.Collections.Generic.List[hashtable]
 $OptionalFiles.Add(@{ Name = "-AntigravityInstaller"; Path = $AntigravityInstaller; Dest = "Antigravity-x64.exe" })
-$OptionalFiles.Add(@{ Name = "-PythonInstaller"; Path = $PythonInstaller; Dest = "python-3.12-amd64.exe" })
+$OptionalFiles.Add(@{ Name = "-PythonInstaller"; Path = $PythonInstaller; Dest = "python-amd64.exe" })
 $OptionalFiles.Add(@{ Name = "-IssuingCaCert"; Path = $IssuingCaCert; Dest = "inter.crt" })
 $OptionalFiles.Add(@{ Name = "-CustomCaPemPath"; Path = $CustomCaPemPath; Dest = "corp-root-ca.pem" })
 
@@ -41,7 +45,7 @@ foreach ($Entry in $OptionalFiles) {
 $WheelsDir = Join-Path $FullOutputDir "wheels"
 New-Item -ItemType Directory -Path $WheelsDir -Force | Out-Null
 
-Write-Host "[1/3] Downloading pinned Python $PythonVersion ($Platform) wheels into $WheelsDir..."
+Write-Host "[1/3] Downloading pinned Python $NormalizedPyVer ($Platform) wheels into $WheelsDir..."
 $Packages = New-Object System.Collections.Generic.List[string]
 foreach ($BasePkg in @("google-auth", "requests", "urllib3", "certifi")) {
     $Packages.Add($BasePkg)
@@ -49,7 +53,7 @@ foreach ($BasePkg in @("google-auth", "requests", "urllib3", "certifi")) {
 if (Test-Path (Join-Path $ScriptDir "channels\install-workloadx509.ps1") -PathType Leaf) {
     $Packages.Add("cryptography")
 }
-& pip download @($Packages.ToArray()) --platform $Platform --python-version $PythonVersion --only-binary=:all: -d $WheelsDir
+& pip download @($Packages.ToArray()) --platform $Platform --python-version $NormalizedPyVer --only-binary=:all: -d $WheelsDir
 if ($LASTEXITCODE -ne 0) {
     throw "pip download failed with exit code $LASTEXITCODE"
 }
