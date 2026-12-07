@@ -515,5 +515,100 @@ class TestWindowsInstallerAndRuntime(unittest.TestCase):
             self.assertEqual(token, "mock-stdlib-refreshed-token")
 
 
+class TestWindowsGlobalPluginsJsonRegistration(unittest.TestCase):
+  """Verifies install-nandi.ps1 registers global plugins via plugins.json instead of junctions."""
+
+  def _read_install_ps1(self) -> str:
+    path = os.path.join(plugin_root, "bin", "install-nandi.ps1")
+    with open(path, "r", encoding="utf-8") as f:
+      return f.read()
+
+  def _extract_here_string(self, content: str, var_name: str) -> str:
+    match = re.search(
+        rf"\${re.escape(var_name)}\s*=\s*@'\r?\n(.*?)\r?\n'@",
+        content,
+        re.DOTALL,
+    )
+    self.assertIsNotNone(match, f"Could not find here-string ${var_name}")
+    return match.group(1)
+
+  def test_global_branch_uses_plugins_json_not_junction(self):
+    content = self._read_install_ps1()
+    self.assertNotIn(
+        'New-PluginDirectoryJunction -LinkPath (Join-Path $GlobalTargetDir2 "nandi")',
+        content,
+    )
+    self.assertIn(
+        "Register-PluginInJson -PluginsJsonPath $GlobalPluginsJson -PluginDir $PluginRoot",
+        content,
+    )
+    self.assertIn("Remove-StaleGlobalPluginLinks", content)
+    self.assertIn(
+        "Unregister-PluginFromJson -PluginsJsonPath $GlobalPluginsJson -PluginDir $PluginRoot",
+        content,
+    )
+
+  def test_register_and_unregister_embedded_scripts(self):
+    content = self._read_install_ps1()
+    reg_script = self._extract_here_string(content, "PluginsJsonScript")
+    unreg_script = self._extract_here_string(content, "UnregScript")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+      plugins_json = os.path.join(tmpdir, ".gemini", "config", "plugins.json")
+      nandi_dir = os.path.join(tmpdir, "nandi-client")
+      other_dir = os.path.join(tmpdir, "other-plugin")
+      os.makedirs(nandi_dir)
+      os.makedirs(other_dir)
+      os.makedirs(os.path.dirname(plugins_json), exist_ok=True)
+      with open(plugins_json, "w", encoding="utf-8") as f:
+        json.dump({"entries": [{"path": other_dir.replace("\\", "/")}]}, f)
+
+      # First registration appends nandi_dir while preserving other_dir.
+      res1 = subprocess.run(
+          [sys.executable, "-", plugins_json, nandi_dir],
+          input=reg_script,
+          text=True,
+          capture_output=True,
+          check=False,
+      )
+      self.assertEqual(res1.returncode, 0, res1.stderr)
+      with open(plugins_json, "r", encoding="utf-8") as f:
+        data = json.load(f)
+      self.assertEqual(len(data["entries"]), 2)
+      self.assertEqual(
+          data["entries"][1]["path"],
+          os.path.abspath(nandi_dir).replace("\\", "/"),
+      )
+
+      # Second registration is idempotent (no duplicate entry).
+      res2 = subprocess.run(
+          [sys.executable, "-", plugins_json, nandi_dir],
+          input=reg_script,
+          text=True,
+          capture_output=True,
+          check=False,
+      )
+      self.assertEqual(res2.returncode, 0, res2.stderr)
+      with open(plugins_json, "r", encoding="utf-8") as f:
+        data_after_dup = json.load(f)
+      self.assertEqual(len(data_after_dup["entries"]), 2)
+
+      # Unregister removes only nandi_dir and keeps other_dir.
+      res3 = subprocess.run(
+          [sys.executable, "-", plugins_json, nandi_dir],
+          input=unreg_script,
+          text=True,
+          capture_output=True,
+          check=False,
+      )
+      self.assertEqual(res3.returncode, 0, res3.stderr)
+      with open(plugins_json, "r", encoding="utf-8") as f:
+        data_after_unreg = json.load(f)
+      self.assertEqual(
+          data_after_unreg["entries"],
+          [{"path": other_dir.replace("\\", "/")}],
+      )
+
+
 if __name__ == "__main__":
   unittest.main()

@@ -158,6 +158,7 @@ if (-not $UserHome) { $UserHome = $HOME }
 
 $GlobalTargetDir1 = Join-Path $UserHome ".gemini\antigravity\plugins"
 $GlobalTargetDir2 = Join-Path $UserHome ".gemini\config\plugins"
+$GlobalPluginsJson = Join-Path $UserHome ".gemini\config\plugins.json"
 
 $UseVenv = -not $System
 
@@ -191,7 +192,7 @@ if ($ProjectDir) {
     $DotTargetPluginsDir = Join-Path $ProjectDir ".agents\plugins"
     Write-Host "Installation Target       : Project Scoped ($ProjectDir)"
 } else {
-    Write-Host "Installation Target       : Global ($GlobalTargetDir2\nandi)"
+    Write-Host "Installation Target       : Global ($GlobalPluginsJson)"
 }
 Write-Host "============================================================"
 
@@ -773,8 +774,7 @@ function New-PluginDirectoryJunction {
     }
 }
 
-if ($ProjectDir) {
-    # Remove global junction/links if present so plugin is isolated to this project
+function Remove-StaleGlobalPluginLinks {
     $GlobalTargets = @(
         (Join-Path $GlobalTargetDir1 "nandi"),
         (Join-Path $GlobalTargetDir1 "antigravity-fsi-india-guard"),
@@ -788,9 +788,72 @@ if ($ProjectDir) {
             $item = Get-Item $gLink -Force
             if ($item.LinkType) { $null = Invoke-NativeSilent "cmd.exe" "/c" "rmdir" "$gLink" }
             else { Remove-Item -Path $gLink -Recurse -Force }
-            Write-Host "[OK] Removed global plugin link ($gLink) to isolate within project"
+            Write-Host "[OK] Removed stale global plugin link ($gLink)"
         }
     }
+}
+
+function Register-PluginInJson {
+    param([string]$PluginsJsonPath, [string]$PluginDir)
+    $PluginsJsonScript = @'
+import json, os, sys
+path, plugin_dir = sys.argv[1], sys.argv[2]
+norm_target = os.path.abspath(plugin_dir).replace("\\", "/")
+os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+data = {"entries": []}
+if os.path.exists(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+            if isinstance(loaded, dict):
+                data = loaded
+    except Exception:
+        pass
+entries = data.get("entries", [])
+if not isinstance(entries, list):
+    entries = []
+def _norm(p):
+    return os.path.abspath(str(p)).replace("\\", "/").lower() if p else ""
+if not any(isinstance(e, dict) and _norm(e.get("path")) == norm_target.lower() for e in entries):
+    entries.append({"path": norm_target})
+data["entries"] = entries
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+'@
+    Invoke-EmbeddedPython -PythonBin $PythonExec -ScriptContent $PluginsJsonScript -ScriptArgs @($PluginsJsonPath, $PluginDir)
+}
+
+function Unregister-PluginFromJson {
+    param([string]$PluginsJsonPath, [string]$PluginDir)
+    if (-not (Test-Path $PluginsJsonPath)) { return }
+    $UnregScript = @'
+import json, os, sys
+path, plugin_dir = sys.argv[1], sys.argv[2]
+norm_target = os.path.abspath(plugin_dir).replace("\\", "/").lower()
+try:
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+except Exception:
+    sys.exit(0)
+if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+    sys.exit(0)
+def _norm(p):
+    return os.path.abspath(str(p)).replace("\\", "/").lower() if p else ""
+filtered = [e for e in data["entries"] if not (isinstance(e, dict) and _norm(e.get("path")) == norm_target)]
+if len(filtered) != len(data["entries"]):
+    data["entries"] = filtered
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+'@
+    Invoke-EmbeddedPython -PythonBin $PythonExec -ScriptContent $UnregScript -ScriptArgs @($PluginsJsonPath, $PluginDir)
+}
+
+if ($ProjectDir) {
+    # Remove global links and global plugins.json entry so plugin is isolated to this project
+    Remove-StaleGlobalPluginLinks
+    Unregister-PluginFromJson -PluginsJsonPath $GlobalPluginsJson -PluginDir $PluginRoot
 
     $AntigravityPluginsDir = Join-Path $ProjectDir ".antigravity\plugins"
 
@@ -809,34 +872,20 @@ if ($ProjectDir) {
         (Join-Path $ProjectDir ".antigravity\hooks.json")
     ) | ForEach-Object { if (Test-Path $_) { Remove-Item -Path $_ -Force } }
 
-    # Update plugins.json
+    # Update project plugins.json
     $PluginsJsonPath = Join-Path $ProjectDir "_agents\plugins.json"
-    $PluginsJsonScript = @'
-import json, os, sys
-path, plugin_dir = sys.argv[1], sys.argv[2]
-data = {"entries": []}
-if os.path.exists(path):
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception:
-        pass
-entries = data.get("entries", [])
-if not any(e.get("path") == plugin_dir for e in entries):
-    entries.append({"path": plugin_dir})
-data["entries"] = entries
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-'@
-    Invoke-EmbeddedPython -PythonBin $PythonExec -ScriptContent $PluginsJsonScript -ScriptArgs @($PluginsJsonPath, $PluginRoot)
+    Register-PluginInJson -PluginsJsonPath $PluginsJsonPath -PluginDir $PluginRoot
     $DotPluginsJsonPath = Join-Path $ProjectDir ".agents\plugins.json"
     Copy-Item -Path $PluginsJsonPath -Destination $DotPluginsJsonPath -Force
     Write-Host "[OK] Configured project plugins.json at $PluginsJsonPath"
 
 } else {
-    New-PluginDirectoryJunction -LinkPath (Join-Path $GlobalTargetDir2 "nandi") -TargetPath $PluginRoot
-    Write-Host "[OK] Symlinked plugin globally to: $(Join-Path $GlobalTargetDir2 'nandi')"
+    # Windows NTFS Directory Junctions report ModeIrregular (not ModeSymlink) in Go 1.23+,
+    # causing Antigravity's runtime plugin/hook scanner to skip junctions under plugins/.
+    # Remove any legacy junction and register the real directory in global plugins.json instead.
+    Remove-StaleGlobalPluginLinks
+    Register-PluginInJson -PluginsJsonPath $GlobalPluginsJson -PluginDir $PluginRoot
+    Write-Host "[OK] Registered plugin globally in: $GlobalPluginsJson (path: $PluginRoot)"
 }
 
 # 5.1 Grant read permissions for Nandi rules & skills in config.json
