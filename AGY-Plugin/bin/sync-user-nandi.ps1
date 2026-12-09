@@ -71,10 +71,28 @@ function Write-Utf8NoBomAtomic {
     }
 }
 
+function Write-SyncAuthErrorAtomic {
+    param([string]$TargetTokenPath, [string]$Code, [string]$Summary, [string]$Action)
+    $ErrPath = Join-Path (Split-Path -Parent $TargetTokenPath) "last_auth_error.json"
+    $UnixEpochUtc = New-Object System.DateTime(1970, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)
+    $NowEpoch = [int64]([System.DateTime]::UtcNow - $UnixEpochUtc).TotalSeconds
+    $Json = ([ordered]@{
+        code = $Code
+        summary = $Summary
+        action = $Action
+        source = "sync-user-nandi"
+        timestamp = $NowEpoch
+    } | ConvertTo-Json -Compress)
+    try { Write-Utf8NoBomAtomic -Path $ErrPath -Content $Json } catch {}
+}
+
 function Invoke-PythonTokenRefresh {
     param([string]$PythonExe, [string]$CredConfigPath, [string]$TargetTokenPath)
     foreach ($ReqFile in @($PythonExe, $RefreshCliPath, $CredConfigPath)) {
         if (-not (Test-Path $ReqFile -PathType Leaf)) {
+            Write-SyncAuthErrorAtomic -TargetTokenPath $TargetTokenPath -Code "IDP_TOKEN_MISSING" `
+                -Summary "Required token refresh dependency not found." `
+                -Action "Reinstall Nandi via Intune/SCCM and verify C:\Program Files\Nandi."
             throw "Required token refresh dependency not found: $ReqFile"
         }
     }
@@ -86,17 +104,8 @@ function Invoke-PythonTokenRefresh {
 
 Set-UserEnvSafe -Name "FSI_AUDIT_LOG_PATH" -Value $UserAuditLog
 
-$ModeSlug = $AuthMode.Trim().ToLowerInvariant()
-$SyncChannelModule = Join-Path $PluginRoot "bin\channels\sync-$ModeSlug.ps1"
-if (-not (Test-Path $SyncChannelModule -PathType Leaf)) {
-    $SyncChannelModule = Join-Path $PSScriptRoot "channels\sync-$ModeSlug.ps1"
-}
-if (-not (Test-Path $SyncChannelModule -PathType Leaf)) {
-    throw "Unsupported or uninstalled user sync AuthMode '$AuthMode' (missing $SyncChannelModule)."
-}
-. $SyncChannelModule
-
-# Restore ~/.gemini/config/hooks.json only if missing or drifted; ignore IT read-only locks.
+# Restore ~/.gemini/config/hooks.json BEFORE token refresh so new users always receive
+# the fail-closed hook on first logon even if initial token acquisition fails.
 $GoldenHooks = Join-Path $EffectiveInstallRoot "hooks.golden.json"
 if (Test-Path $GoldenHooks -PathType Leaf) {
     $GeminiCfgDir = Join-Path $env:USERPROFILE ".gemini\config"
@@ -116,3 +125,13 @@ if (Test-Path $GoldenHooks -PathType Leaf) {
         if (-not (Test-Path $UserHooksPath -PathType Leaf)) { throw }
     }
 }
+
+$ModeSlug = $AuthMode.Trim().ToLowerInvariant()
+$SyncChannelModule = Join-Path $PluginRoot "bin\channels\sync-$ModeSlug.ps1"
+if (-not (Test-Path $SyncChannelModule -PathType Leaf)) {
+    $SyncChannelModule = Join-Path $PSScriptRoot "channels\sync-$ModeSlug.ps1"
+}
+if (-not (Test-Path $SyncChannelModule -PathType Leaf)) {
+    throw "Unsupported or uninstalled user sync AuthMode '$AuthMode' (missing $SyncChannelModule)."
+}
+. $SyncChannelModule

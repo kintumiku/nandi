@@ -13,6 +13,12 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, Optional
 
+from src.model_armor.auth_diagnostics import (
+    classify_auth_exception,
+    format_auth_error_message,
+    read_auth_error,
+)
+
 try:
     from google import auth as google_auth
     from google.auth.transport import requests as google_auth_requests
@@ -184,6 +190,7 @@ class ModelArmorClient:
         self.token_file: Optional[str] = cfg_values.get("token_file")
         self.timeout_seconds = timeout_seconds
         self.retry_attempts = retry_attempts
+        self._last_inprocess_auth_error: Optional[Dict[str, Any]] = None
 
     def _get_auth_token(self, skip_token_file: bool = False) -> Optional[str]:
         """Retrieves GCP OAuth2 access token via environment, token file, google-auth ADC, or gcloud."""
@@ -222,8 +229,8 @@ class ModelArmorClient:
                     ModelArmorClient._cached_token = creds.token
                     ModelArmorClient._auth_attempted = True
                     return ModelArmorClient._cached_token
-            except Exception:
-                pass
+            except Exception as exc:
+                self._last_inprocess_auth_error = classify_auth_exception(str(exc))
 
         # 3b. Dependency-free stdlib ADC refresh (works in clean .venv without requests and uses Windows OS cert store for Zscaler)
         adc_candidates = []
@@ -316,13 +323,27 @@ class ModelArmorClient:
         auth_token = self._get_auth_token()
         if not auth_token:
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+            token_file = _resolve_default_token_file({"token_file": self.token_file} if self.token_file else None)
+            file_diag = read_auth_error(token_file)
+            if (
+                self._last_inprocess_auth_error
+                and self._last_inprocess_auth_error.get("code") != "AUTH_REFRESH_FAILED"
+            ):
+                diag = self._last_inprocess_auth_error
+            else:
+                diag = file_diag or self._last_inprocess_auth_error
+            err_msg = (
+                format_auth_error_message(diag)
+                if diag
+                else "Authentication failed: Unable to obtain GCP OAuth2 access token for Model Armor API call."
+            )
             return ModelArmorResponse(
                 success=False,
                 raw_response={},
                 filter_match_state="NO_MATCH_FOUND",
                 invocation_result="FAILURE",
                 filter_results={},
-                error_message="Authentication failed: Unable to obtain GCP OAuth2 access token for Model Armor API call.",
+                error_message=err_msg,
                 latency_ms=round(elapsed_ms, 2),
             )
 

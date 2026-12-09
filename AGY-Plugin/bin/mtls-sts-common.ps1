@@ -114,6 +114,56 @@ function Write-TokenFileAtomic {
     }
 }
 
+function Write-MtlsAuthErrorAtomic {
+    param([string]$TargetTokenPath, [string]$RawErrorMessage)
+    if ([string]::IsNullOrWhiteSpace($TargetTokenPath)) { return }
+    $ParentDir = Split-Path -Parent $TargetTokenPath
+    if (-not $ParentDir) { return }
+    $ErrPath = Join-Path $ParentDir "last_auth_error.json"
+    $Lower = ([string]$RawErrorMessage).ToLowerInvariant()
+    $Code = "AUTH_REFRESH_FAILED"
+    $Summary = "mTLS certificate token refresh failed."
+    $Action = "Check Task Scheduler refresh task and Windows certificate store."
+    if ($Lower -like "*no unexpired client-auth certificate*") {
+        $Code = "CERT_NOT_FOUND"
+        $Summary = "No unexpired client-authentication X.509 certificate matching the configured CA was found."
+        $Action = "Verify AD CS / Intune SCEP certificate enrollment in Cert:\LocalMachine\My (Option 2A) or Cert:\CurrentUser\My (Option 2B)."
+    } elseif ($Lower -like "*trust chain*" -or $Lower -like "*no pem certificates*") {
+        $Code = "TRUST_CHAIN_MISSING"
+        $Summary = "Issuing CA trust chain file (inter.crt) is missing or invalid."
+        $Action = "Re-stage inter.crt in the offline bundle and redeploy."
+    } elseif ($Lower -like "*iamcredentials*" -or $Lower -like "*iam credentials*") {
+        $Code = "IAM_IMPERSONATION_ERROR"
+        $Summary = "IAM Service Account token impersonation failed."
+        $Action = "Verify roles/iam.workloadIdentityUser binding on the shared service account and outbound HTTPS to iamcredentials.googleapis.com."
+    } elseif ($Lower -like "*sts*" -or $Lower -like "*remote server*" -or $Lower -like "*ssl*" -or $Lower -like "*tls*") {
+        $Code = "MTLS_STS_ERROR"
+        $Summary = "Google Cloud mTLS STS token exchange failed."
+        $Action = "Verify Workload Identity Pool trust store, --workload-audience, and outbound HTTPS (TCP 443) to sts.mtls.googleapis.com."
+    }
+    $UnixEpochUtc = New-Object System.DateTime(1970, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)
+    $NowEpoch = [int64]([System.DateTime]::UtcNow - $UnixEpochUtc).TotalSeconds
+    $Json = ([ordered]@{
+        code = $Code
+        summary = $Summary
+        action = $Action
+        source = "mtls-sts-common"
+        timestamp = $NowEpoch
+    } | ConvertTo-Json -Compress)
+    try { Write-TokenFileAtomic -TargetPath $ErrPath -TokenValue $Json } catch {}
+}
+
+function Clear-MtlsAuthError {
+    param([string]$TargetTokenPath)
+    if ([string]::IsNullOrWhiteSpace($TargetTokenPath)) { return }
+    $ParentDir = Split-Path -Parent $TargetTokenPath
+    if (-not $ParentDir) { return }
+    $ErrPath = Join-Path $ParentDir "last_auth_error.json"
+    if (Test-Path $ErrPath -PathType Leaf) {
+        Remove-Item -Path $ErrPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Invoke-CertStoreMtlsTokenRefresh {
     param(
         [Parameter(Mandatory = $true)]
@@ -129,6 +179,7 @@ function Invoke-CertStoreMtlsTokenRefresh {
     )
     [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
     $CloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
+    try {
     $TrustChainDerB64 = @()
     if ((-not [string]::IsNullOrWhiteSpace($TrustChainPath)) -and (Test-Path $TrustChainPath -PathType Leaf)) {
         $TrustChainDerB64 = @(Read-PemCertificatesAsBase64Der -PemPath $TrustChainPath)
@@ -226,8 +277,13 @@ function Invoke-CertStoreMtlsTokenRefresh {
             }
         }
         Write-TokenFileAtomic -TargetPath $OutputTokenFile -TokenValue $FinalToken
+        Clear-MtlsAuthError -TargetTokenPath $OutputTokenFile
     } finally {
         if ($null -ne $SelectedCert) { $SelectedCert.Dispose() }
         $Store.Close()
+    }
+    } catch {
+        Write-MtlsAuthErrorAtomic -TargetTokenPath $OutputTokenFile -RawErrorMessage $_.Exception.Message
+        throw
     }
 }

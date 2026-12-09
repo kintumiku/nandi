@@ -8,6 +8,12 @@ import functools
 import os
 import sys
 
+_PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _PLUGIN_ROOT not in sys.path:
+    sys.path.insert(0, _PLUGIN_ROOT)
+
+from src.model_armor.auth_diagnostics import clear_auth_error, write_auth_error
+
 try:
     import certifi
 except ImportError:
@@ -38,32 +44,40 @@ def refresh_token_to_file(
     timeout_seconds: float = DEFAULT_REFRESH_TIMEOUT_SECONDS,
 ) -> int:
     """Exchanges external_account or ADC credentials and atomically writes the bearer token."""
-    if google_auth is None or google_auth_requests is None:
-        raise RuntimeError("google-auth and requests are required to refresh ADC credentials")
-
-    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_config_path
-    creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-    bounded_request = functools.partial(google_auth_requests.Request(), timeout=timeout_seconds)
-    creds.refresh(bounded_request)
-    token_val = (creds.token or "").strip()
-    if not token_val:
-        raise RuntimeError("google-auth returned an empty access token")
-
-    parent_dir = os.path.dirname(os.path.abspath(target_token_path))
-    if parent_dir:
-        os.makedirs(parent_dir, exist_ok=True)
-    tmp_path = f"{target_token_path}.tmp.{os.getpid()}"
     try:
-        with open(tmp_path, "w", encoding="utf-8") as token_fh:
-            token_fh.write(token_val)
-        os.replace(tmp_path, target_token_path)
-    finally:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-    return 0
+        if google_auth is None or google_auth_requests is None:
+            raise RuntimeError("google-auth and requests are required to refresh ADC credentials")
+
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_config_path
+        creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        bounded_request = functools.partial(google_auth_requests.Request(), timeout=timeout_seconds)
+        creds.refresh(bounded_request)
+        token_val = (creds.token or "").strip()
+        if not token_val:
+            raise RuntimeError("google-auth returned an empty access token")
+
+        parent_dir = os.path.dirname(os.path.abspath(target_token_path))
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        tmp_path = f"{target_token_path}.tmp.{os.getpid()}"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as token_fh:
+                token_fh.write(token_val)
+            os.replace(tmp_path, target_token_path)
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+        clear_auth_error(target_token_path)
+        return 0
+    except Exception as exc:
+        try:
+            write_auth_error(target_token_path, str(exc), source="refresh_adc_token")
+        except OSError:
+            pass
+        raise
 
 
 def main(argv: Sequence[str]) -> int:

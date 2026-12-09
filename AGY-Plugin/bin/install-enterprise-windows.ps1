@@ -39,8 +39,10 @@ Required for all modes:
 
 Additional required parameters by mode:
   WorkforceOIDC:       -ProjectNumber <NUMERIC_PROJECT_NUMBER>
-                       (optional: -EntraTenantId <TID> -EntraClientId <CID> for Windows WAM,
-                        or -IdpTokenFile <PATH> / -IdpTokenExecutable <CMD>)
+                       and ONE token source:
+                         -EntraTenantId <TID> -EntraClientId <CID> (Recommended: Windows WAM)
+                         -IdpTokenExecutable <CMD>                 (Custom IdP helper)
+                         -IdpTokenFile <PATH>                      (Pilot static JWT file)
   WorkloadX509:        -WorkloadAudience //iam.googleapis.com/projects/<NUM>/locations/global/workloadIdentityPools/<POOL>/providers/<PROV>
                        (optional: -ServiceAccountEmail <SA_EMAIL> for Option 2A; omit for Option 2B)
 
@@ -123,9 +125,15 @@ if ($AuthMode -eq "WorkforceOIDC") {
     if ($ProjectNumber -notmatch '^\d+$') {
         if ($IsInteractive -and [string]::IsNullOrWhiteSpace($ProjectNumber)) {
             $ProjectNumber = Read-RequiredParam -PromptLabel "Enter numeric GCP Project Number (-ProjectNumber)" -ExampleHint "123456789012" -ValidationRegex '^\d+$' -ValidationError "ProjectNumber must be numeric digits only."
-            if ([string]::IsNullOrWhiteSpace($IdpTokenFile) -and [string]::IsNullOrWhiteSpace($IdpTokenExecutable)) {
-                $OptFile = (Read-Host "  Optional -IdpTokenFile path (press Enter to use get-idp-oidc-token.ps1)").Trim()
-                if ($OptFile) { $IdpTokenFile = $OptFile }
+            if ([string]::IsNullOrWhiteSpace($EntraTenantId) -and [string]::IsNullOrWhiteSpace($EntraClientId) -and [string]::IsNullOrWhiteSpace($IdpTokenFile) -and [string]::IsNullOrWhiteSpace($IdpTokenExecutable)) {
+                $OptTenant = (Read-Host "  Entra Tenant ID for Windows WAM (recommended; press Enter to use -IdpTokenFile instead)").Trim()
+                if ($OptTenant) {
+                    $EntraTenantId = $OptTenant
+                    $EntraClientId = Read-RequiredParam -PromptLabel "Enter Entra Application (Client) ID (-EntraClientId)" -ExampleHint "00000000-0000-0000-0000-000000000000" -ValidationRegex '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$' -ValidationError "EntraClientId must be a valid GUID."
+                } else {
+                    $OptFile = (Read-Host "  Pilot -IdpTokenFile path (press Enter if using a customized get-idp-oidc-token.ps1)").Trim()
+                    if ($OptFile) { $IdpTokenFile = $OptFile }
+                }
             }
         } else {
             $MissingErrors.Add("-ProjectNumber (numeric) is required for AuthMode=WorkforceOIDC.")
