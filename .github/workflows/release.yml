@@ -291,6 +291,7 @@ jobs:
             esac
             cp -p "${ps1}" "${ENT_WIN}/AGY-Plugin/bin/"
           done
+          [ -f AGY-Plugin/bin/get_entra_token.py ] && cp -p AGY-Plugin/bin/get_entra_token.py "${ENT_WIN}/AGY-Plugin/bin/" || true
           [ -d AGY-Plugin/bin/channels ] && cp -rp AGY-Plugin/bin/channels "${ENT_WIN}/AGY-Plugin/bin/" || true
 
           cat << 'SUBEOF' > "${ENT_WIN}/QUICKSTART.md"

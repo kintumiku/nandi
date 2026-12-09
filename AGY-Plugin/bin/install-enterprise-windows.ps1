@@ -6,6 +6,8 @@ param(
     [string]$ProjectNumber = "",
     [string]$IdpTokenExecutable = "",
     [string]$IdpTokenFile = "",
+    [string]$EntraTenantId = "",
+    [string]$EntraClientId = "",
 
     [string]$Location = "asia-south1",
     [string]$TemplateId = "Nandi-compliance-template",
@@ -37,7 +39,8 @@ Required for all modes:
 
 Additional required parameters by mode:
   WorkforceOIDC:       -ProjectNumber <NUMERIC_PROJECT_NUMBER>
-                       (optional: -IdpTokenFile <PATH> or -IdpTokenExecutable <CMD>)
+                       (optional: -EntraTenantId <TID> -EntraClientId <CID> for Windows WAM,
+                        or -IdpTokenFile <PATH> / -IdpTokenExecutable <CMD>)
   WorkloadX509:        -WorkloadAudience //iam.googleapis.com/projects/<NUM>/locations/global/workloadIdentityPools/<POOL>/providers/<PROV>
                        (optional: -ServiceAccountEmail <SA_EMAIL> for Option 2A; omit for Option 2B)
 
@@ -435,6 +438,14 @@ foreach ($BasePkg in @("google-auth", "requests", "urllib3", "certifi")) {
 }
 if ($NeedCryptography -and (Get-ChildItem -Path $WheelsDir -Filter "cryptography*" -File -ErrorAction SilentlyContinue)) {
     $PipPackages.Add("cryptography")
+}
+$NeedEntraWam = (-not [string]::IsNullOrWhiteSpace($EntraTenantId)) -or (-not [string]::IsNullOrWhiteSpace($EntraClientId))
+$HasMsalWheels = @(Get-ChildItem -Path $WheelsDir -Filter "msal-*" -File -ErrorAction SilentlyContinue).Count -gt 0
+if ($NeedEntraWam -and (-not $HasMsalWheels)) {
+    throw "Windows WAM (-EntraTenantId/-EntraClientId) requires msal[broker] wheels in $WheelsDir. Rebuild the bundle with 'build-offline-bundle.ps1'."
+}
+if ($NeedEntraWam -or $HasMsalWheels) {
+    $PipPackages.Add("msal[broker]")
 }
 & $VenvPython -m pip install --no-index --find-links $WheelsDir @($PipPackages.ToArray())
 if ($LASTEXITCODE -ne 0) {

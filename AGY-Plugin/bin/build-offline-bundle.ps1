@@ -47,7 +47,7 @@ New-Item -ItemType Directory -Path $WheelsDir -Force | Out-Null
 
 Write-Host "[1/3] Downloading pinned Python $NormalizedPyVer ($Platform) wheels into $WheelsDir..."
 $Packages = New-Object System.Collections.Generic.List[string]
-foreach ($BasePkg in @("google-auth", "requests", "urllib3", "certifi")) {
+foreach ($BasePkg in @("google-auth", "requests", "urllib3", "certifi", "msal[broker]")) {
     $Packages.Add($BasePkg)
 }
 if (Test-Path (Join-Path $ScriptDir "channels\install-workloadx509.ps1") -PathType Leaf) {
