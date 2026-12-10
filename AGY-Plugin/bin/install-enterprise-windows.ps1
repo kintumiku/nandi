@@ -20,6 +20,8 @@ param(
     [string]$MachineCertPath = "",
     [string]$MachineKeyPath = "",
     [string]$PythonPath = "",
+    [ValidateRange(5, 45)]
+    [int]$RefreshIntervalMinutes = 25,
     [switch]$EnableGranularGeminiAcls,
     [switch]$DisableMarketplace,
     [Alias("h", "?")]
@@ -51,6 +53,7 @@ Optional flags:
   -TemplateId          Model Armor template ID (default: Nandi-compliance-template)
   -CustomCaPemPath     Manual corporate Root CA PEM file (default: auto-export Windows Root store)
   -PythonPath          Explicit path to machine-wide 64-bit python.exe
+  -RefreshIntervalMinutes  Background token refresh interval in minutes (5-45, default: 25)
   -EnableGranularGeminiAcls   Lock %USERPROFILE%\.gemini\config\hooks.json read-only
   -DisableMarketplace  Disable Antigravity Plugins and Marketplace (enabled by default)
   -Help, -h, -?        Show this help message
@@ -590,7 +593,7 @@ $TaskSettings = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable `
     -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-$RepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 25)
+$RepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $RefreshIntervalMinutes)
 Register-ChannelScheduledTask
 
 Write-Host "Nandi enterprise installation completed successfully for AuthMode=$AuthMode."

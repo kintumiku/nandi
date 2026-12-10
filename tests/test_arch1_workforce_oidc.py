@@ -384,6 +384,21 @@ class TestArch1WorkforceOidc(unittest.TestCase):
             self.assertIn("STS_AUDIENCE_MISMATCH", resp.error_message)
             self.assertNotIn("IDP_TOKEN_MISSING", resp.error_message)
 
+    def test_installer_exposes_validated_refresh_interval_minutes(self):
+        installer_path = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "AGY-Plugin",
+            "bin",
+            "install-enterprise-windows.ps1",
+        )
+        with open(installer_path, "r", encoding="utf-8") as fh:
+            content = fh.read()
+        self.assertIn("[ValidateRange(5, 45)]", content)
+        self.assertIn("[int]$RefreshIntervalMinutes = 25", content)
+        self.assertIn("-RefreshIntervalMinutes  Background token refresh interval in minutes (5-45, default: 25)", content)
+        self.assertIn("-RepetitionInterval (New-TimeSpan -Minutes $RefreshIntervalMinutes)", content)
+
 
 if __name__ == "__main__":
     unittest.main()
