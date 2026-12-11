@@ -173,7 +173,11 @@ class TestArch1WorkforceOidc(unittest.TestCase):
         fake_msal = mock.Mock(spec=["PublicClientApplication"])
         fake_msal.PublicClientApplication.return_value = fake_pca
         buf = io.StringIO()
-        with mock.patch.object(mod, "msal", fake_msal), mock.patch("sys.stdout", buf):
+        err_buf = io.StringIO()
+        with mock.patch.object(mod, "msal", fake_msal), \
+             mock.patch.dict(os.environ, {"NANDI_AUTH_DEBUG": "1"}, clear=False), \
+             mock.patch("sys.stdout", buf), \
+             mock.patch("sys.stderr", err_buf):
             rc = mod.main(["--tenant-id", "tenant-1", "--client-id", "client-1"])
 
         self.assertEqual(rc, 0)
@@ -183,6 +187,8 @@ class TestArch1WorkforceOidc(unittest.TestCase):
         self.assertEqual(len(fake_pca.silent_calls), 2)
         self.assertIsNone(fake_pca.silent_calls[0][3])
         self.assertEqual(fake_pca.silent_calls[1][3], '{"access_token":{}}')
+        self.assertIn("retrying with claims_challenge", err_buf.getvalue())
+        self.assertIn("via=claims_challenge_retry", err_buf.getvalue())
 
     def test_get_entra_token_filters_tenant_account_and_custom_scope(self):
         mod = _load_get_entra_token()

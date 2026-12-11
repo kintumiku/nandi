@@ -287,22 +287,34 @@ def acquire_entra_id_token(
             chosen_account = _select_account_for_tenant(accounts, tenant_id)
             # Pass force_refresh=True so MSAL skips its access_token-only cache hit
             # (which omits id_token) and invokes Windows WAM broker._acquire_token_silently().
+            debug_enabled = os.environ.get("NANDI_AUTH_DEBUG") == "1"
             result = app.acquire_token_silent(
                 scopes=effective_scopes,
                 account=chosen_account,
                 force_refresh=True,
             )
+            acquire_path = "initial"
             if _is_id_token_stale_or_missing(result):
                 # Microsoft Graph access_tokens (75-90m) outlive Entra OIDC id_tokens (60m),
                 # so Windows WAM can return a cached Graph access_token with an expired id_token
                 # even when force_refresh=True. Passing claims_challenge forces WAM to bypass
                 # its broker cache and mint a fresh id_token silently from Entra ID.
+                if debug_enabled:
+                    stale_exp = (result.get("id_token_claims") or {}).get("exp") if isinstance(result, dict) else None
+                    sys.stderr.write(
+                        f"[get_entra_token] initial silent id_token stale/missing (exp={stale_exp}); "
+                        "retrying with claims_challenge\n"
+                    )
                 result = app.acquire_token_silent(
                     scopes=effective_scopes,
                     account=chosen_account,
                     force_refresh=True,
                     claims_challenge=_WAM_CACHE_BYPASS_CLAIMS,
                 )
+                acquire_path = "claims_challenge_retry"
+            if debug_enabled:
+                final_exp = (result.get("id_token_claims") or {}).get("exp") if isinstance(result, dict) else None
+                sys.stderr.write(f"[get_entra_token] silent id_token acquired via={acquire_path} exp={final_exp}\n")
         else:
             # Zero-touch Entra-joined path: prompt="none" calls broker._signin_silently()
             # against the logged-in user's TPM-bound OS PRT and NEVER launches any UI.
