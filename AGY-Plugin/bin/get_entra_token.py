@@ -220,6 +220,29 @@ def _write_cache_atomic(target_path: str, content: str) -> None:
                 pass
 
 
+_WAM_CACHE_BYPASS_CLAIMS = '{"access_token":{}}'
+_ID_TOKEN_REFRESH_MARGIN_SECONDS = 300
+
+
+def _is_id_token_stale_or_missing(
+    result: Any,
+    min_remaining_seconds: int = _ID_TOKEN_REFRESH_MARGIN_SECONDS,
+    now_epoch: Optional[int] = None,
+) -> bool:
+    """Returns True if an MSAL result lacks an id_token or its exp is near/past expiry."""
+    if not isinstance(result, dict) or not result.get("id_token"):
+        return True
+    claims = result.get("id_token_claims") or {}
+    raw_exp = claims.get("exp")
+    if raw_exp is None:
+        return False
+    now = int(time.time()) if now_epoch is None else int(now_epoch)
+    try:
+        return int(raw_exp) <= now + min_remaining_seconds
+    except (TypeError, ValueError):
+        return False
+
+
 def acquire_entra_id_token(
     tenant_id: str,
     client_id: str,
@@ -269,6 +292,17 @@ def acquire_entra_id_token(
                 account=chosen_account,
                 force_refresh=True,
             )
+            if _is_id_token_stale_or_missing(result):
+                # Microsoft Graph access_tokens (75-90m) outlive Entra OIDC id_tokens (60m),
+                # so Windows WAM can return a cached Graph access_token with an expired id_token
+                # even when force_refresh=True. Passing claims_challenge forces WAM to bypass
+                # its broker cache and mint a fresh id_token silently from Entra ID.
+                result = app.acquire_token_silent(
+                    scopes=effective_scopes,
+                    account=chosen_account,
+                    force_refresh=True,
+                    claims_challenge=_WAM_CACHE_BYPASS_CLAIMS,
+                )
         else:
             # Zero-touch Entra-joined path: prompt="none" calls broker._signin_silently()
             # against the logged-in user's TPM-bound OS PRT and NEVER launches any UI.

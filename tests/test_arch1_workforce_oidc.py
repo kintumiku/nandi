@@ -33,18 +33,23 @@ def _load_get_entra_token():
 class _FakePca:
     CONSOLE_WINDOW_HANDLE = 42
 
-    def __init__(self, accounts=None, silent_res=None, interactive_res=None):
+    def __init__(self, accounts=None, silent_res=None, interactive_res=None, silent_side_effects=None):
         self._accounts = accounts if accounts is not None else []
         self._silent_res = silent_res
+        self._silent_side_effects = list(silent_side_effects) if silent_side_effects is not None else None
         self._interactive_res = interactive_res
         self.last_silent_args = None
+        self.silent_calls = []
         self.last_interactive_kwargs = None
 
     def get_accounts(self):
         return list(self._accounts)
 
-    def acquire_token_silent(self, scopes, account, force_refresh=False):
+    def acquire_token_silent(self, scopes, account, force_refresh=False, claims_challenge=None):
         self.last_silent_args = (scopes, account, force_refresh)
+        self.silent_calls.append((scopes, account, force_refresh, claims_challenge))
+        if self._silent_side_effects is not None:
+            return self._silent_side_effects.pop(0)
         return self._silent_res
 
     def acquire_token_interactive(self, **kwargs):
@@ -155,6 +160,29 @@ class TestArch1WorkforceOidc(unittest.TestCase):
                 enable_broker_on_windows=True,
             )
             self.assertEqual(fake_pca.last_silent_args, (["User.Read"], {"username": "dev@corp.example.com"}, True))
+            self.assertEqual(len(fake_pca.silent_calls), 1)
+
+    def test_get_entra_token_retries_with_claims_challenge_on_stale_wam_id_token(self):
+        mod = _load_get_entra_token()
+        stale_res = {"id_token": "eyJ.stale.jwt", "id_token_claims": {"exp": 1000}}
+        fresh_res = {"id_token": "eyJ.fresh.jwt", "id_token_claims": {"exp": 2000000000}}
+        fake_pca = _FakePca(
+            accounts=[{"username": "dev@corp.example.com", "realm": "tenant-1"}],
+            silent_side_effects=[stale_res, fresh_res],
+        )
+        fake_msal = mock.Mock(spec=["PublicClientApplication"])
+        fake_msal.PublicClientApplication.return_value = fake_pca
+        buf = io.StringIO()
+        with mock.patch.object(mod, "msal", fake_msal), mock.patch("sys.stdout", buf):
+            rc = mod.main(["--tenant-id", "tenant-1", "--client-id", "client-1"])
+
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue().strip())
+        self.assertTrue(parsed["success"])
+        self.assertEqual(parsed["id_token"], "eyJ.fresh.jwt")
+        self.assertEqual(len(fake_pca.silent_calls), 2)
+        self.assertIsNone(fake_pca.silent_calls[0][3])
+        self.assertEqual(fake_pca.silent_calls[1][3], '{"access_token":{}}')
 
     def test_get_entra_token_filters_tenant_account_and_custom_scope(self):
         mod = _load_get_entra_token()
