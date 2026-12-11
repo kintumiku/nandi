@@ -1,636 +1,623 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Antigravity &amp; Nandi Security Gateway — Enterprise Windows Work Sign-In (OIDC) Flow</title>
+  <title>Antigravity &amp; Nandi Security Gateway — Interactive Call Presenter</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
-    :root,
-    :root[data-theme="light"] {
-      --background: #F8FAFC;
-      --card: #FFFFFF;
-      --card-border: #E2E8F0;
-      --border: #CBD5E1;
-      --foreground: #0F172A;
-      --muted-foreground: #475569;
-      --code-foreground: #1E293B;
-      --primary: #1A73E8;
-      --primary-foreground: #FFFFFF;
-    }
-
-    :root[data-theme="dark"] {
-      --background: #0B1220;
-      --card: #111A2E;
-      --card-border: #1E293B;
-      --border: #334155;
-      --foreground: #F1F5F9;
-      --muted-foreground: #94A3B8;
-      --code-foreground: #E2E8F0;
-      --primary: #60A5FA;
-      --primary-foreground: #0B1220;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      padding: 20px 24px 32px;
-      background: var(--background);
-      color: var(--foreground);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      line-height: 1.5;
-    }
-
-    .container {
-      max-width: 1160px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .eyebrow {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--primary);
-    }
-
-    h1 {
-      margin: 3px 0 0;
-      font-size: 20px;
-      font-weight: 650;
-      letter-spacing: -0.01em;
-      color: var(--foreground);
-    }
-
-    .subtitle {
-      margin: 4px 0 0;
-      font-size: 12.5px;
-      color: var(--muted-foreground);
-    }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .btn {
-      padding: 7px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--foreground);
-      transition: border-color 150ms ease, opacity 150ms ease;
-    }
-
-    .btn:hover {
-      border-color: var(--primary);
-    }
-
-    .btn-primary {
-      background: var(--primary);
-      color: var(--primary-foreground);
-      border-color: var(--primary);
-    }
-
-    .btn-primary:hover {
-      opacity: 0.9;
-    }
-
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 14px;
-      border-radius: 8px;
-      background: var(--card);
-      border: 1px solid var(--card-border);
-      font-size: 12px;
-    }
-
-    .legend-items {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 18px;
-    }
-
-    .legend-label {
-      font-weight: 600;
-      color: var(--muted-foreground);
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      display: inline-block;
-      flex-shrink: 0;
-    }
-
-    .legend-tag {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: var(--muted-foreground);
-      font-size: 11.5px;
-    }
-
-    .canvas-card {
-      border-radius: 12px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      padding: 16px 20px;
-      overflow-x: auto;
-    }
-
-    #arch1-svg {
-      width: 100%;
-      min-width: 920px;
-      height: auto;
-      display: block;
-    }
-
-    .node-group {
-      cursor: pointer;
-      transition: filter 150ms ease;
-    }
-
+    .node-group { cursor: pointer; transition: filter 150ms ease; }
     .node-group:hover rect.node-box,
-    .node-group:hover polygon.node-box {
-      stroke-width: 2.2;
-    }
-
+    .node-group:hover polygon.node-box { stroke-width: 2.3; }
     .node-group.is-selected rect.node-box,
-    .node-group.is-selected polygon.node-box {
-      stroke: var(--primary);
-      stroke-width: 2.6;
-    }
-
-    .detail-panel {
-      border-radius: 12px;
+    .node-group.is-selected polygon.node-box { stroke: var(--primary); stroke-width: 2.7; }
+    .tab-pane { display: none; }
+    .tab-pane.is-active { display: block; }
+    .tab-btn.is-active {
       background: var(--card);
-      border: 1px solid var(--card-border);
-      padding: 16px 18px;
-      font-size: 13px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .detail-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .detail-title {
-      font-weight: 650;
-      font-size: 14.5px;
-      color: var(--foreground);
-    }
-
-    .detail-persona {
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-weight: 500;
-      font-size: 11.5px;
-      background: var(--background);
-      border: 1px solid var(--border);
-      color: var(--muted-foreground);
-    }
-
-    .detail-body {
-      margin: 2px 0 0;
-      color: var(--foreground);
-    }
-
-    .detail-script {
-      margin: 2px 0 0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-      color: var(--code-foreground);
-      background: var(--background);
-      border: 1px solid var(--card-border);
-      border-radius: 6px;
-      padding: 6px 10px;
-    }
-
-    .detail-fail {
-      margin: 2px 0 0;
-      font-size: 12.5px;
-      color: var(--muted-foreground);
-    }
-
-    .hint {
-      font-size: 11.5px;
-      color: var(--muted-foreground);
-      text-align: right;
+      color: var(--primary);
+      border-color: var(--border);
     }
   </style>
 </head>
-<body>
-  <div class="container">
-    <!-- Customer-Ready Header -->
-    <div class="header">
+<body class="bg-transparent text-[var(--foreground)] antialiased p-2 sm:p-4 m-0">
+  <div class="max-w-6xl mx-auto space-y-3 min-w-0">
+    <!-- Header -->
+    <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
       <div>
-        <div class="eyebrow">Enterprise Windows · Reference Architecture</div>
-        <h1>Antigravity &amp; Nandi Security Gateway — Work Sign-In (OIDC) Flow</h1>
-        <p class="subtitle">
-          Automated 25-minute background token refresh via Microsoft Entra ID Windows WAM &amp; Google Cloud Workforce Identity Federation, paired with fail-closed Model Armor prompt inspection.
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+          Enterprise Windows · Live Call Presenter (v1.2.0-enterprise-windows.4)
+        </div>
+        <h1 class="text-lg font-semibold tracking-tight text-[var(--foreground)] mt-0.5">
+          Antigravity &amp; Nandi Security Gateway — Entra WAM Architecture
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Three focused views for IT, InfoSec, and SMG walkthroughs — click any box for speaker talking points.
         </p>
       </div>
-      <div class="actions">
-        <button id="btn-theme" class="btn">Dark Mode</button>
-        <button id="btn-present" class="btn">Presentation View</button>
-        <button id="btn-export-png" class="btn btn-primary">Download PNG (2x)</button>
-        <button id="btn-export-svg" class="btn">Download SVG</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-present" class="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)] cursor-pointer transition-colors">
+          Presentation View
+        </button>
+        <button id="btn-export-png" class="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition-opacity hover:opacity-90">
+          Download PNG (2x)
+        </button>
+        <button id="btn-export-svg" class="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)] cursor-pointer transition-colors">
+          Download SVG
+        </button>
       </div>
     </div>
 
-    <!-- Persona Legend -->
-    <div class="legend">
-      <div class="legend-items">
-        <span class="legend-label">Actors:</span>
-        <span class="legend-item"><span class="dot" style="background:#7C3AED"></span>IT Admin</span>
-        <span class="legend-item"><span class="dot" style="background:#1A73E8"></span>Developer Laptop (MDM / Background Task)</span>
-        <span class="legend-item"><span class="dot" style="background:#E37400"></span>Microsoft Entra ID</span>
-        <span class="legend-item"><span class="dot" style="background:#1E8E3E"></span>Google Cloud (STS &amp; Model Armor)</span>
-        <span class="legend-item"><span class="dot" style="background:#0F766E"></span>Developer</span>
+    <!-- Tab Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex items-center gap-1 p-1 rounded-lg bg-[var(--background)] border border-[var(--card-border)] overflow-x-auto max-w-full" role="tablist">
+        <button class="tab-btn is-active px-3 py-1.5 rounded-md text-xs font-semibold border border-transparent cursor-pointer whitespace-nowrap" data-tab="flow">
+          1. End-to-End Flow
+        </button>
+        <button class="tab-btn px-3 py-1.5 rounded-md text-xs font-semibold border border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap" data-tab="security">
+          2. Security &amp; Trust Boundaries
+        </button>
+        <button class="tab-btn px-3 py-1.5 rounded-md text-xs font-semibold border border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap" data-tab="timeline">
+          3. 60-Min Timeline &amp; Recovery
+        </button>
       </div>
-      <span class="legend-tag">Zero gcloud login · Click any box for details</span>
+      <span class="text-xs font-mono text-[var(--muted-foreground)]">Click any box for details</span>
     </div>
 
-    <!-- Main Flowchart Canvas -->
-    <div class="canvas-card">
-      <svg id="arch1-svg" viewBox="0 0 1120 680" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="card-shadow" x="-3%" y="-4%" width="106%" height="112%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.08" />
-          </filter>
-          <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1A73E8" />
-          </marker>
-          <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E37400" />
-          </marker>
-          <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1E8E3E" />
-          </marker>
-          <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#D93025" />
-          </marker>
-          <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--muted-foreground)" />
-          </marker>
-        </defs>
+    <!-- ==================== TAB 1: END-TO-END FLOW ==================== -->
+    <div id="pane-flow" class="tab-pane is-active">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-x-auto">
+        <svg id="svg-flow" class="w-full min-w-[920px] h-auto block" viewBox="0 0 1120 680" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="sh1" x="-3%" y="-4%" width="106%" height="112%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.08" />
+            </filter>
+            <marker id="a1-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1A73E8" /></marker>
+            <marker id="a1-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E37400" /></marker>
+            <marker id="a1-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1E8E3E" /></marker>
+            <marker id="a1-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#D93025" /></marker>
+            <marker id="a1-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--muted-foreground)" /></marker>
+          </defs>
 
-        <!-- ==================== PHASE 1 ==================== -->
-        <rect x="12" y="10" width="1096" height="172" rx="12" fill="var(--background)" stroke="var(--card-border)" stroke-width="1.2" />
-        <rect x="26" y="22" width="234" height="22" rx="11" fill="#7C3AED" fill-opacity="0.14" />
-        <text x="38" y="37" font-size="12" font-weight="700" fill="#7C3AED">PHASE 1 · ONE-TIME SETUP</text>
-        <text x="274" y="37" font-size="12" fill="var(--muted-foreground)">Admin Workstation → Microsoft Entra ID &amp; Google Cloud → Intune / SCCM Deployment</text>
+          <!-- Phase 1 -->
+          <rect x="12" y="10" width="1096" height="172" rx="12" fill="var(--background)" stroke="var(--card-border)" stroke-width="1.2" />
+          <rect x="26" y="22" width="234" height="22" rx="11" fill="#7C3AED" fill-opacity="0.14" />
+          <text x="38" y="37" font-size="12" font-weight="700" fill="#7C3AED">PHASE 1 · ONE-TIME SETUP</text>
+          <text x="274" y="37" font-size="12" fill="var(--muted-foreground)">Admin Workstation → Microsoft Entra ID &amp; Google Cloud → Intune / SCCM Deployment</text>
 
-        <!-- Node 1 -->
-        <g class="node-group" data-step="1" filter="url(#card-shadow)">
-          <rect class="node-box" x="28" y="56" width="308" height="112" rx="10" fill="var(--card)" stroke="#7C3AED" stroke-width="1.4" />
-          <rect x="28" y="56" width="308" height="6" rx="3" fill="#7C3AED" />
-          <text x="42" y="80" font-size="13" font-weight="700" fill="var(--foreground)">1. Prepare Offline Package</text>
-          <text x="42" y="99" font-size="12" fill="var(--muted-foreground)">IT Admin · Admin Workstation</text>
-          <rect x="42" y="109" width="212" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="50" y="124" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">build-offline-bundle.ps1</text>
-          <text x="42" y="152" font-size="12" fill="var(--muted-foreground)">Bundles wheels, Nandi plugin &amp; installers</text>
-        </g>
+          <g class="node-group" data-key="f1" filter="url(#sh1)">
+            <rect class="node-box" x="28" y="56" width="308" height="112" rx="10" fill="var(--card)" stroke="#7C3AED" stroke-width="1.4" />
+            <rect x="28" y="56" width="308" height="6" rx="3" fill="#7C3AED" />
+            <text x="42" y="80" font-size="13" font-weight="700" fill="var(--foreground)">1. Prepare Offline Package</text>
+            <text x="42" y="99" font-size="12" fill="var(--muted-foreground)">IT Admin · Admin Workstation</text>
+            <rect x="42" y="109" width="212" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="50" y="124" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">build-offline-bundle.ps1</text>
+            <text x="42" y="152" font-size="12" fill="var(--muted-foreground)">Zero tokens or secrets bundled</text>
+          </g>
+          <line x1="336" y1="112" x2="378" y2="112" stroke="var(--muted-foreground)" stroke-width="2" marker-end="url(#a1-slate)" />
 
-        <line x1="336" y1="112" x2="378" y2="112" stroke="var(--muted-foreground)" stroke-width="2" marker-end="url(#arr-slate)" />
+          <g class="node-group" data-key="f2" filter="url(#sh1)">
+            <rect class="node-box" x="384" y="56" width="332" height="112" rx="10" fill="var(--card)" stroke="#E37400" stroke-width="1.4" />
+            <rect x="384" y="56" width="332" height="6" rx="3" fill="#E37400" />
+            <text x="398" y="80" font-size="13" font-weight="700" fill="var(--foreground)">2. Configure Cloud &amp; IdP Trust</text>
+            <text x="398" y="99" font-size="12" fill="var(--muted-foreground)">IT Admin → Entra ID &amp; Google Cloud</text>
+            <rect x="398" y="109" width="286" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="406" y="124" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">--no-disable-programmatic-signin</text>
+            <text x="398" y="152" font-size="12" fill="var(--muted-foreground)">Entra WAM URI · Public Client Flows = No</text>
+          </g>
+          <line x1="716" y1="112" x2="758" y2="112" stroke="var(--muted-foreground)" stroke-width="2" marker-end="url(#a1-slate)" />
 
-        <!-- Node 2 -->
-        <g class="node-group" data-step="2" filter="url(#card-shadow)">
-          <rect class="node-box" x="384" y="56" width="332" height="112" rx="10" fill="var(--card)" stroke="#E37400" stroke-width="1.4" />
-          <rect x="384" y="56" width="332" height="6" rx="3" fill="#E37400" />
-          <text x="398" y="80" font-size="13" font-weight="700" fill="var(--foreground)">2. Configure Cloud &amp; IdP Trust</text>
-          <text x="398" y="99" font-size="12" fill="var(--muted-foreground)">IT Admin → Entra ID &amp; Google Cloud</text>
-          <rect x="398" y="109" width="286" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="406" y="124" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">--no-disable-programmatic-signin</text>
-          <text x="398" y="152" font-size="12" fill="var(--muted-foreground)">Workforce Pool IAM + Entra WAM redirect URI</text>
-        </g>
+          <g class="node-group" data-key="f3" filter="url(#sh1)">
+            <rect class="node-box" x="764" y="56" width="328" height="112" rx="10" fill="var(--card)" stroke="#1A73E8" stroke-width="1.4" />
+            <rect x="764" y="56" width="328" height="6" rx="3" fill="#1A73E8" />
+            <text x="778" y="80" font-size="13" font-weight="700" fill="var(--foreground)">3. Silent Laptop Deployment</text>
+            <text x="778" y="99" font-size="12" fill="var(--muted-foreground)">Developer Laptop (SYSTEM via Intune)</text>
+            <rect x="778" y="109" width="268" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="786" y="124" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">install-enterprise-windows.ps1</text>
+            <text x="778" y="152" font-size="12" fill="var(--muted-foreground)">Locks Nandi, hooks.json, policy &amp; sync task</text>
+          </g>
 
-        <line x1="716" y1="112" x2="758" y2="112" stroke="var(--muted-foreground)" stroke-width="2" marker-end="url(#arr-slate)" />
+          <path d="M 928 168 L 928 197 L 148 197 L 148 242" fill="none" stroke="#1A73E8" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#a1-blue)" />
+          <rect x="330" y="185" width="440" height="22" rx="11" fill="var(--card)" stroke="#1A73E8" stroke-width="1" />
+          <text x="550" y="200" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="#1A73E8">Registers Scheduled Task: Nandi-User-WIF-Sync (Logon + 25 min)</text>
 
-        <!-- Node 3 -->
-        <g class="node-group" data-step="3" filter="url(#card-shadow)">
-          <rect class="node-box" x="764" y="56" width="328" height="112" rx="10" fill="var(--card)" stroke="#1A73E8" stroke-width="1.4" />
-          <rect x="764" y="56" width="328" height="6" rx="3" fill="#1A73E8" />
-          <text x="778" y="80" font-size="13" font-weight="700" fill="var(--foreground)">3. Silent Laptop Deployment</text>
-          <text x="778" y="99" font-size="12" fill="var(--muted-foreground)">Developer Laptop (SYSTEM via Intune)</text>
-          <rect x="778" y="109" width="268" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="786" y="124" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">install-enterprise-windows.ps1</text>
-          <text x="778" y="152" font-size="12" fill="var(--muted-foreground)">Locks Nandi, hooks.json, policy &amp; sync task</text>
-        </g>
+          <!-- Phase 2 -->
+          <rect x="12" y="212" width="1096" height="196" rx="12" fill="var(--background)" stroke="#1A73E8" stroke-width="1.3" />
+          <rect x="26" y="224" width="290" height="22" rx="11" fill="#1A73E8" fill-opacity="0.14" />
+          <text x="38" y="239" font-size="12" font-weight="700" fill="#1A73E8">PHASE 2 · BACKGROUND TOKEN REFRESH</text>
+          <text x="328" y="239" font-size="12" fill="var(--muted-foreground)">Runs silently as logged-in developer every 25 minutes (~1 hr GCP token TTL)</text>
 
-        <!-- Phase 1 -> Phase 2 Connector -->
-        <path d="M 928 168 L 928 197 L 148 197 L 148 242" fill="none" stroke="#1A73E8" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-blue)" />
-        <rect x="330" y="185" width="440" height="22" rx="11" fill="var(--card)" stroke="#1A73E8" stroke-width="1" />
-        <text x="550" y="200" text-anchor="middle" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#1A73E8">Registers Scheduled Task: Nandi-User-WIF-Sync (Logon + 25 min)</text>
+          <g class="node-group" data-key="f4" filter="url(#sh1)">
+            <rect class="node-box" x="28" y="256" width="234" height="114" rx="10" fill="var(--card)" stroke="#1A73E8" stroke-width="1.4" />
+            <rect x="28" y="256" width="234" height="6" rx="3" fill="#1A73E8" />
+            <text x="42" y="280" font-size="13" font-weight="700" fill="var(--foreground)">4. Per-User Sync Task</text>
+            <text x="42" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop (User Task)</text>
+            <rect x="42" y="309" width="182" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="50" y="324" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">sync-user-nandi.ps1</text>
+            <text x="42" y="352" font-size="12" fill="var(--muted-foreground)">Builds user cred-config.json</text>
+          </g>
+          <line x1="262" y1="313" x2="296" y2="313" stroke="#E37400" stroke-width="2" marker-end="url(#a1-amber)" />
 
-        <!-- ==================== PHASE 2 ==================== -->
-        <rect x="12" y="212" width="1096" height="196" rx="12" fill="var(--background)" stroke="#1A73E8" stroke-width="1.3" />
-        <rect x="26" y="224" width="290" height="22" rx="11" fill="#1A73E8" fill-opacity="0.14" />
-        <text x="38" y="239" font-size="12" font-weight="700" fill="#1A73E8">PHASE 2 · BACKGROUND TOKEN REFRESH</text>
-        <text x="328" y="239" font-size="12" fill="var(--muted-foreground)">Runs silently per logged-in user every 25 minutes (~1 hr GCP token TTL)</text>
+          <g class="node-group" data-key="f5" filter="url(#sh1)">
+            <rect class="node-box" x="302" y="256" width="256" height="114" rx="10" fill="var(--card)" stroke="#E37400" stroke-width="1.4" />
+            <rect x="302" y="256" width="256" height="6" rx="3" fill="#E37400" />
+            <text x="316" y="280" font-size="13" font-weight="700" fill="var(--foreground)">5. Obtain Entra OIDC JWT</text>
+            <text x="316" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop ↔ Entra ID</text>
+            <rect x="316" y="309" width="218" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="324" y="324" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">get_entra_token.py (WAM)</text>
+            <text x="316" y="352" font-size="12" fill="var(--muted-foreground)">Silent TPM PRT → ~60m JWT</text>
+          </g>
+          <line x1="558" y1="313" x2="592" y2="313" stroke="#1A73E8" stroke-width="2" marker-end="url(#a1-blue)" />
 
-        <!-- Node 4 -->
-        <g class="node-group" data-step="4" filter="url(#card-shadow)">
-          <rect class="node-box" x="28" y="256" width="234" height="114" rx="10" fill="var(--card)" stroke="#1A73E8" stroke-width="1.4" />
-          <rect x="28" y="256" width="234" height="6" rx="3" fill="#1A73E8" />
-          <text x="42" y="280" font-size="13" font-weight="700" fill="var(--foreground)">4. Per-User Sync Task</text>
-          <text x="42" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop (User Task)</text>
-          <rect x="42" y="309" width="182" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="50" y="324" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">sync-user-nandi.ps1</text>
-          <text x="42" y="352" font-size="12" fill="var(--muted-foreground)">Builds user cred-config.json</text>
-        </g>
+          <g class="node-group" data-key="f6" filter="url(#sh1)">
+            <rect class="node-box" x="598" y="256" width="250" height="114" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.4" />
+            <rect x="598" y="256" width="250" height="6" rx="3" fill="#1E8E3E" />
+            <text x="612" y="280" font-size="13" font-weight="700" fill="var(--foreground)">6. Google STS Exchange</text>
+            <text x="612" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop → Google STS</text>
+            <rect x="612" y="309" width="194" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="620" y="324" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">refresh_adc_token.py</text>
+            <text x="612" y="352" font-size="12" fill="var(--muted-foreground)">sts.googleapis.com → GCP token</text>
+          </g>
+          <line x1="848" y1="313" x2="882" y2="313" stroke="#1E8E3E" stroke-width="2" marker-end="url(#a1-green)" />
 
-        <line x1="262" y1="313" x2="296" y2="313" stroke="#E37400" stroke-width="2" marker-end="url(#arr-amber)" />
+          <g class="node-group" data-key="f7" filter="url(#sh1)">
+            <rect class="node-box" x="888" y="256" width="204" height="114" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.6" />
+            <rect x="888" y="256" width="204" height="6" rx="3" fill="#1E8E3E" />
+            <text x="902" y="280" font-size="13" font-weight="700" fill="#1E8E3E">7. Local Token Cache</text>
+            <text x="902" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop (AppData)</text>
+            <rect x="902" y="309" width="174" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="910" y="324" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">cache\access_token</text>
+            <text x="902" y="352" font-size="12" fill="var(--muted-foreground)">Atomic write · User-only ACL</text>
+          </g>
 
-        <!-- Node 5 -->
-        <g class="node-group" data-step="5" filter="url(#card-shadow)">
-          <rect class="node-box" x="302" y="256" width="256" height="114" rx="10" fill="var(--card)" stroke="#E37400" stroke-width="1.4" />
-          <rect x="302" y="256" width="256" height="6" rx="3" fill="#E37400" />
-          <text x="316" y="280" font-size="13" font-weight="700" fill="var(--foreground)">5. Obtain Entra OIDC JWT</text>
-          <text x="316" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop ↔ Entra ID</text>
-          <rect x="316" y="309" width="218" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="324" y="324" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">get_entra_token.py (WAM)</text>
-          <text x="316" y="352" font-size="12" fill="var(--muted-foreground)">Silent TPM PRT → ~60m JWT</text>
-        </g>
+          <path d="M 990 370 L 990 394 L 145 394 L 145 376" fill="none" stroke="#1A73E8" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#a1-blue)" />
+          <text x="568" y="389" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Background cycle repeats every 25 minutes before the ~1 hr token expires</text>
 
-        <line x1="558" y1="313" x2="592" y2="313" stroke="#1A73E8" stroke-width="2" marker-end="url(#arr-blue)" />
+          <path d="M 1030 370 L 1030 426 L 466 426 L 466 472" fill="none" stroke="#1E8E3E" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#a1-green)" />
+          <rect x="618" y="414" width="320" height="22" rx="11" fill="var(--card)" stroke="#1E8E3E" stroke-width="1" />
+          <text x="778" y="429" text-anchor="middle" font-size="12" fill="#1E8E3E">Fast local file read (zero auth delay per prompt)</text>
 
-        <!-- Node 6 -->
-        <g class="node-group" data-step="6" filter="url(#card-shadow)">
-          <rect class="node-box" x="598" y="256" width="250" height="114" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.4" />
-          <rect x="598" y="256" width="250" height="6" rx="3" fill="#1E8E3E" />
-          <text x="612" y="280" font-size="13" font-weight="700" fill="var(--foreground)">6. Google STS Exchange</text>
-          <text x="612" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop → Google STS</text>
-          <rect x="612" y="309" width="194" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="620" y="324" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">refresh_adc_token.py</text>
-          <text x="612" y="352" font-size="12" fill="var(--muted-foreground)">sts.googleapis.com → GCP token</text>
-        </g>
+          <!-- Phase 3 -->
+          <rect x="12" y="440" width="1096" height="230" rx="12" fill="var(--background)" stroke="#1E8E3E" stroke-width="1.3" />
+          <rect x="26" y="452" width="268" height="22" rx="11" fill="#1E8E3E" fill-opacity="0.14" />
+          <text x="38" y="467" font-size="12" font-weight="700" fill="#1E8E3E">PHASE 3 · EVERY-PROMPT HOT PATH</text>
+          <text x="306" y="467" font-size="12" fill="var(--muted-foreground)">Real-time security inspection before any prompt reaches the LLM or tools</text>
 
-        <line x1="848" y1="313" x2="882" y2="313" stroke="#1E8E3E" stroke-width="2" marker-end="url(#arr-green)" />
+          <g class="node-group" data-key="f8" filter="url(#sh1)">
+            <rect class="node-box" x="28" y="486" width="246" height="118" rx="10" fill="var(--card)" stroke="#0F766E" stroke-width="1.4" />
+            <rect x="28" y="486" width="246" height="6" rx="3" fill="#0F766E" />
+            <text x="42" y="510" font-size="13" font-weight="700" fill="var(--foreground)">8. Developer Sends Prompt</text>
+            <text x="42" y="529" font-size="12" fill="var(--muted-foreground)">Developer → Antigravity IDE</text>
+            <rect x="42" y="539" width="206" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="50" y="554" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">model_armor_hook.py</text>
+            <text x="42" y="582" font-size="12" fill="var(--muted-foreground)">Triggered via standalone hooks.json</text>
+          </g>
+          <line x1="274" y1="545" x2="314" y2="545" stroke="#1E8E3E" stroke-width="2" marker-end="url(#a1-green)" />
 
-        <!-- Node 7 -->
-        <g class="node-group" data-step="7" filter="url(#card-shadow)">
-          <rect class="node-box" x="888" y="256" width="204" height="114" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.6" />
-          <rect x="888" y="256" width="204" height="6" rx="3" fill="#1E8E3E" />
-          <text x="902" y="280" font-size="13" font-weight="700" fill="#1E8E3E">7. Local Token Cache</text>
-          <text x="902" y="299" font-size="12" fill="var(--muted-foreground)">Developer Laptop (AppData)</text>
-          <rect x="902" y="309" width="174" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="910" y="324" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">cache\access_token</text>
-          <text x="902" y="352" font-size="12" fill="var(--muted-foreground)">Atomic write · User-only ACL</text>
-        </g>
+          <g class="node-group" data-key="f9" filter="url(#sh1)">
+            <rect class="node-box" x="320" y="486" width="292" height="118" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.4" />
+            <rect x="320" y="486" width="292" height="6" rx="3" fill="#1E8E3E" />
+            <text x="334" y="510" font-size="13" font-weight="700" fill="var(--foreground)">9. Model Armor Inspection</text>
+            <text x="334" y="529" font-size="12" fill="var(--muted-foreground)">Developer Laptop → Model Armor</text>
+            <rect x="334" y="539" width="218" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
+            <text x="342" y="554" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">model_armor/client.py</text>
+            <text x="334" y="582" font-size="12" fill="var(--muted-foreground)">sanitizeUserPrompt + Cloud Logging</text>
+          </g>
+          <line x1="612" y1="545" x2="650" y2="545" stroke="var(--muted-foreground)" stroke-width="2" marker-end="url(#a1-slate)" />
 
-        <!-- Loop-back line -->
-        <path d="M 990 370 L 990 394 L 145 394 L 145 376" fill="none" stroke="#1A73E8" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr-blue)" />
-        <text x="568" y="389" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Background cycle repeats every 25 minutes before the ~1 hr token expires</text>
+          <g class="node-group" data-key="f10" filter="url(#sh1)">
+            <polygon class="node-box" points="740,486 826,545 740,604 654,545" fill="var(--card)" stroke="#1A73E8" stroke-width="1.8" />
+            <text x="740" y="540" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">Valid Token</text>
+            <text x="740" y="557" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">&amp; Clean?</text>
+          </g>
 
-        <!-- Phase 2 -> Phase 3 Connector -->
-        <path d="M 1030 370 L 1030 426 L 466 426 L 466 472" fill="none" stroke="#1E8E3E" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-green)" />
-        <rect x="618" y="414" width="320" height="22" rx="11" fill="var(--card)" stroke="#1E8E3E" stroke-width="1" />
-        <text x="778" y="429" text-anchor="middle" font-size="12" fill="#1E8E3E">Fast local file read (zero auth delay per prompt)</text>
+          <path d="M 826 545 L 854 545 L 854 510 L 882 510" fill="none" stroke="#1E8E3E" stroke-width="2" marker-end="url(#a1-green)" />
+          <text x="844" y="504" font-size="12" font-weight="700" fill="#1E8E3E">YES</text>
+          <g class="node-group" data-key="f11" filter="url(#sh1)">
+            <rect class="node-box" x="888" y="476" width="204" height="70" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.6" />
+            <text x="902" y="499" font-size="13" font-weight="700" fill="#1E8E3E">ALLOW Prompt</text>
+            <text x="902" y="518" font-size="12" fill="var(--muted-foreground)">Proceeds to Gemini LLM</text>
+            <text x="902" y="535" font-size="12" fill="var(--muted-foreground)">Seamless developer UX</text>
+          </g>
 
-        <!-- ==================== PHASE 3 ==================== -->
-        <rect x="12" y="440" width="1096" height="230" rx="12" fill="var(--background)" stroke="#1E8E3E" stroke-width="1.3" />
-        <rect x="26" y="452" width="268" height="22" rx="11" fill="#1E8E3E" fill-opacity="0.14" />
-        <text x="38" y="467" font-size="12" font-weight="700" fill="#1E8E3E">PHASE 3 · EVERY-PROMPT HOT PATH</text>
-        <text x="306" y="467" font-size="12" fill="var(--muted-foreground)">Real-time security inspection before any prompt reaches the LLM or tools</text>
+          <path d="M 826 545 L 854 545 L 854 598 L 882 598" fill="none" stroke="#D93025" stroke-width="2" marker-end="url(#a1-red)" />
+          <text x="844" y="614" font-size="12" font-weight="700" fill="#D93025">NO</text>
+          <g class="node-group" data-key="f12" filter="url(#sh1)">
+            <rect class="node-box" x="888" y="560" width="204" height="86" rx="10" fill="var(--card)" stroke="#D93025" stroke-width="1.6" />
+            <text x="902" y="582" font-size="13" font-weight="700" fill="#D93025">BLOCK (Fail-Closed)</text>
+            <text x="902" y="601" font-size="12" fill="var(--muted-foreground)">Policy match or auth failure</text>
+            <text x="902" y="619" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">audit_logger.py</text>
+            <text x="902" y="635" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">→ fsi_audit.log</text>
+          </g>
 
-        <!-- Node 8 -->
-        <g class="node-group" data-step="8" filter="url(#card-shadow)">
-          <rect class="node-box" x="28" y="486" width="246" height="118" rx="10" fill="var(--card)" stroke="#0F766E" stroke-width="1.4" />
-          <rect x="28" y="486" width="246" height="6" rx="3" fill="#0F766E" />
-          <text x="42" y="510" font-size="13" font-weight="700" fill="var(--foreground)">8. Developer Sends Prompt</text>
-          <text x="42" y="529" font-size="12" fill="var(--muted-foreground)">Developer → Antigravity IDE</text>
-          <rect x="42" y="539" width="206" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="50" y="554" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">model_armor_hook.py</text>
-          <text x="42" y="582" font-size="12" fill="var(--muted-foreground)">Triggered via standalone hooks.json</text>
-        </g>
-
-        <line x1="274" y1="545" x2="314" y2="545" stroke="#1E8E3E" stroke-width="2" marker-end="url(#arr-green)" />
-
-        <!-- Node 9 -->
-        <g class="node-group" data-step="9" filter="url(#card-shadow)">
-          <rect class="node-box" x="320" y="486" width="292" height="118" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.4" />
-          <rect x="320" y="486" width="292" height="6" rx="3" fill="#1E8E3E" />
-          <text x="334" y="510" font-size="13" font-weight="700" fill="var(--foreground)">9. Model Armor Inspection</text>
-          <text x="334" y="529" font-size="12" fill="var(--muted-foreground)">Developer Laptop → Model Armor</text>
-          <rect x="334" y="539" width="218" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" stroke-width="0.8" />
-          <text x="342" y="554" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">model_armor_client.py</text>
-          <text x="334" y="582" font-size="12" fill="var(--muted-foreground)">Calls sanitizeUserPrompt + Cloud Logging</text>
-        </g>
-
-        <line x1="612" y1="545" x2="650" y2="545" stroke="var(--muted-foreground)" stroke-width="2" marker-end="url(#arr-slate)" />
-
-        <!-- Decision Diamond -->
-        <g class="node-group" data-step="10" filter="url(#card-shadow)">
-          <polygon class="node-box" points="740,486 826,545 740,604 654,545" fill="var(--card)" stroke="#1A73E8" stroke-width="1.8" />
-          <text x="740" y="540" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">Valid Token</text>
-          <text x="740" y="557" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">&amp; Clean?</text>
-        </g>
-
-        <!-- YES -> ALLOW -->
-        <path d="M 826 545 L 854 545 L 854 510 L 882 510" fill="none" stroke="#1E8E3E" stroke-width="2" marker-end="url(#arr-green)" />
-        <text x="844" y="504" font-size="12" font-weight="700" fill="#1E8E3E">YES</text>
-
-        <g class="node-group" data-step="11" filter="url(#card-shadow)">
-          <rect class="node-box" x="888" y="476" width="204" height="70" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.6" />
-          <text x="902" y="499" font-size="13" font-weight="700" fill="#1E8E3E">ALLOW Prompt</text>
-          <text x="902" y="518" font-size="12" fill="var(--muted-foreground)">Proceeds to Gemini LLM</text>
-          <text x="902" y="535" font-size="12" fill="var(--muted-foreground)">Seamless developer UX</text>
-        </g>
-
-        <!-- NO -> BLOCK -->
-        <path d="M 826 545 L 854 545 L 854 598 L 882 598" fill="none" stroke="#D93025" stroke-width="2" marker-end="url(#arr-red)" />
-        <text x="844" y="614" font-size="12" font-weight="700" fill="#D93025">NO</text>
-
-        <g class="node-group" data-step="12" filter="url(#card-shadow)">
-          <rect class="node-box" x="888" y="560" width="204" height="86" rx="10" fill="var(--card)" stroke="#D93025" stroke-width="1.6" />
-          <text x="902" y="582" font-size="13" font-weight="700" fill="#D93025">BLOCK (Fail-Closed)</text>
-          <text x="902" y="601" font-size="12" fill="var(--muted-foreground)">Policy match or auth failure</text>
-          <text x="902" y="619" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">audit_logger.py</text>
-          <text x="902" y="635" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="var(--code-foreground)">→ fsi_audit.log</text>
-        </g>
-
-        <!-- Clean footnote inside Phase 3 -->
-        <text x="28" y="646" font-size="12" fill="var(--muted-foreground)">
-          Antigravity browser SSO (enforced via admin_settings.json) and Nandi's background Model Armor token refresh operate independently — developers never run gcloud login.
-        </text>
-      </svg>
+          <text x="28" y="646" font-size="12" fill="var(--muted-foreground)">
+            Antigravity browser SSO (admin_settings.json) and Nandi's background Model Armor refresh operate independently — developers never run gcloud login.
+          </text>
+        </svg>
+      </div>
     </div>
 
-    <!-- Interactive Detail Drawer (hidden in Presentation View) -->
-    <div id="detail-panel" class="detail-panel">
-      <div class="detail-header">
-        <span id="d-title" class="detail-title"></span>
-        <span id="d-persona" class="detail-persona"></span>
+    <!-- ==================== TAB 2: SECURITY & TRUST BOUNDARIES ==================== -->
+    <div id="pane-security" class="tab-pane">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-x-auto">
+        <svg id="svg-security" class="w-full min-w-[920px] h-auto block" viewBox="0 0 1120 680" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="sh2" x="-3%" y="-4%" width="106%" height="112%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.08" />
+            </filter>
+            <marker id="a2-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1A73E8" /></marker>
+            <marker id="a2-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1E8E3E" /></marker>
+            <marker id="a2-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E37400" /></marker>
+          </defs>
+
+          <!-- Zone 1 -->
+          <g class="node-group" data-key="s1" filter="url(#sh2)">
+            <rect class="node-box" x="16" y="16" width="248" height="404" rx="12" fill="var(--background)" stroke="#7C3AED" stroke-width="1.6" />
+            <rect x="16" y="16" width="248" height="36" rx="12" fill="#7C3AED" fill-opacity="0.14" />
+            <text x="32" y="39" font-size="12.5" font-weight="700" fill="#7C3AED">ZONE 1 · INTUNE PACKAGE</text>
+
+            <rect x="30" y="68" width="220" height="106" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="42" y="90" font-size="12.5" font-weight="700" fill="var(--foreground)">What Ships Inside</text>
+            <text x="42" y="110" font-size="12" fill="var(--muted-foreground)">• Pinned Python wheels</text>
+            <text x="42" y="128" font-size="12" fill="var(--muted-foreground)">• Nandi plugin &amp; installers</text>
+            <text x="42" y="146" font-size="12" fill="var(--muted-foreground)">• Tenant ID, Client ID, Pool ID</text>
+            <text x="42" y="164" font-size="12" fill="var(--muted-foreground)">• Public config IDs only</text>
+
+            <rect x="30" y="188" width="220" height="132" rx="8" fill="#1E8E3E" fill-opacity="0.08" stroke="#1E8E3E" stroke-width="1.2" />
+            <text x="42" y="210" font-size="12.5" font-weight="700" fill="#1E8E3E">Strictly ZERO Secrets</text>
+            <text x="42" y="232" font-size="12" fill="var(--foreground)">✗ No oidc_id_token.txt</text>
+            <text x="42" y="252" font-size="12" fill="var(--foreground)">✗ No admin identity / JWT</text>
+            <text x="42" y="272" font-size="12" fill="var(--foreground)">✗ No Entra client_secret</text>
+            <text x="42" y="292" font-size="12" fill="var(--foreground)">✗ No GCP Service Account key</text>
+            <text x="42" y="310" font-size="12" fill="var(--muted-foreground)">Safe for fleet-wide MDM push</text>
+
+            <rect x="30" y="334" width="220" height="72" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="42" y="356" font-size="12" font-weight="700" fill="var(--foreground)">Fail-Fast Admin Checks</text>
+            <text x="42" y="375" font-size="12" fill="var(--muted-foreground)">Rejects placeholders, bad</text>
+            <text x="42" y="392" font-size="12" fill="var(--muted-foreground)">tenants &amp; invalid paths</text>
+          </g>
+          <line x1="264" y1="210" x2="290" y2="210" stroke="#1A73E8" stroke-width="2" marker-end="url(#a2-blue)" />
+
+          <!-- Zone 2 -->
+          <g class="node-group" data-key="s2" filter="url(#sh2)">
+            <rect class="node-box" x="296" y="16" width="256" height="404" rx="12" fill="var(--background)" stroke="#1A73E8" stroke-width="1.6" />
+            <rect x="296" y="16" width="256" height="36" rx="12" fill="#1A73E8" fill-opacity="0.14" />
+            <text x="312" y="39" font-size="12.5" font-weight="700" fill="#1A73E8">ZONE 2 · ADMIN-LOCKED DISK</text>
+
+            <rect x="310" y="68" width="228" height="106" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="322" y="90" font-size="12.5" font-weight="700" fill="var(--foreground)">C:\Program Files\Nandi\</text>
+            <text x="322" y="110" font-size="12" fill="var(--muted-foreground)">• Isolated offline .venv</text>
+            <text x="322" y="128" font-size="12" fill="var(--muted-foreground)">• config.yaml &amp; hooks.golden</text>
+            <text x="322" y="146" font-size="12" fill="var(--muted-foreground)">• cred-config.template.json</text>
+            <text x="322" y="164" font-size="12" font-weight="600" fill="#1A73E8">ACL: Standard Users Read-Only</text>
+
+            <rect x="310" y="188" width="228" height="106" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="322" y="210" font-size="12.5" font-weight="700" fill="var(--foreground)">C:\ProgramData\Nandi &amp; AGY</text>
+            <text x="322" y="230" font-size="12" fill="var(--muted-foreground)">• admin_settings.json (SSO)</text>
+            <text x="322" y="248" font-size="12" fill="var(--muted-foreground)">• get-entra-token.cmd</text>
+            <text x="322" y="266" font-size="12" fill="var(--muted-foreground)">• combined-ca-bundle.pem</text>
+            <text x="322" y="284" font-size="12" font-weight="600" fill="#1A73E8">ACL: SYSTEM / Admins Only</text>
+
+            <rect x="310" y="308" width="228" height="98" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="322" y="330" font-size="12.5" font-weight="700" fill="var(--foreground)">Tamper-Resistant Hook</text>
+            <text x="322" y="349" font-size="12" fill="var(--muted-foreground)">• Standalone hooks.json</text>
+            <text x="322" y="366" font-size="12" fill="var(--muted-foreground)">• No Plugins UI toggle</text>
+            <text x="322" y="384" font-size="12" fill="var(--muted-foreground)">• Auto-healed every 25 min</text>
+            <text x="322" y="399" font-size="12" font-weight="600" fill="#1A73E8">• Read-only ACL option</text>
+          </g>
+          <line x1="552" y1="210" x2="578" y2="210" stroke="#E37400" stroke-width="2" marker-end="url(#a2-amber)" />
+
+          <!-- Zone 3 -->
+          <g class="node-group" data-key="s3" filter="url(#sh2)">
+            <rect class="node-box" x="584" y="16" width="260" height="404" rx="12" fill="var(--background)" stroke="#E37400" stroke-width="1.6" />
+            <rect x="584" y="16" width="260" height="36" rx="12" fill="#E37400" fill-opacity="0.14" />
+            <text x="600" y="39" font-size="12.5" font-weight="700" fill="#E37400">ZONE 3 · TPM &amp; USER PROFILE</text>
+
+            <rect x="598" y="68" width="232" height="106" rx="8" fill="#E37400" fill-opacity="0.08" stroke="#E37400" stroke-width="1.2" />
+            <text x="610" y="90" font-size="12.5" font-weight="700" fill="#E37400">Hardware TPM (Windows LSA)</text>
+            <text x="610" y="110" font-size="12" fill="var(--foreground)">• Primary Refresh Token (PRT)</text>
+            <text x="610" y="128" font-size="12" fill="var(--foreground)">• Sealed to TPM silicon</text>
+            <text x="610" y="146" font-size="12" font-weight="600" fill="#E37400">• NEVER leaves OS / disk</text>
+            <text x="610" y="164" font-size="12" fill="var(--muted-foreground)">Python never sees the PRT</text>
+
+            <rect x="598" y="188" width="232" height="106" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="610" y="210" font-size="12.5" font-weight="700" fill="var(--foreground)">DPAPI Account Handle</text>
+            <text x="610" y="229" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">msal_wam_cache.bin</text>
+            <text x="610" y="248" font-size="12" fill="var(--muted-foreground)">• Windows CryptProtectData</text>
+            <text x="610" y="266" font-size="12" fill="var(--muted-foreground)">• Bound to user + laptop</text>
+            <text x="610" y="284" font-size="12" fill="var(--muted-foreground)">• Unreadable if copied off</text>
+
+            <rect x="598" y="308" width="232" height="98" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="610" y="330" font-size="12.5" font-weight="700" fill="var(--foreground)">Short-Lived User Cache</text>
+            <text x="610" y="349" font-size="12" fill="var(--muted-foreground)">• access_token (~60m TTL)</text>
+            <text x="610" y="366" font-size="12" fill="var(--muted-foreground)">• last_auth_error.json</text>
+            <text x="610" y="384" font-size="12" fill="var(--muted-foreground)">• fsi_audit.log (SHA-256)</text>
+            <text x="610" y="399" font-size="12" font-weight="600" fill="#0F766E">Isolated per Windows user</text>
+          </g>
+          <line x1="844" y1="210" x2="870" y2="210" stroke="#1E8E3E" stroke-width="2" marker-end="url(#a2-green)" />
+
+          <!-- Zone 4 -->
+          <g class="node-group" data-key="s4" filter="url(#sh2)">
+            <rect class="node-box" x="876" y="16" width="228" height="404" rx="12" fill="var(--background)" stroke="#1E8E3E" stroke-width="1.6" />
+            <rect x="876" y="16" width="228" height="36" rx="12" fill="#1E8E3E" fill-opacity="0.14" />
+            <text x="892" y="39" font-size="12.5" font-weight="700" fill="#1E8E3E">ZONE 4 · CLOUD &amp; AUDIT</text>
+
+            <rect x="890" y="68" width="200" height="106" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="902" y="90" font-size="12.5" font-weight="700" fill="var(--foreground)">Microsoft Entra ID</text>
+            <text x="902" y="110" font-size="12" fill="var(--muted-foreground)">• Public Client Flows = No</text>
+            <text x="902" y="128" font-size="12" fill="var(--muted-foreground)">• OS broker URI only</text>
+            <text x="902" y="146" font-size="12" fill="var(--muted-foreground)">• Conditional Access / MFA</text>
+            <text x="902" y="164" font-size="12" fill="var(--muted-foreground)">• ~60m RS256 id_token</text>
+
+            <rect x="890" y="188" width="200" height="106" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="902" y="210" font-size="12.5" font-weight="700" fill="var(--foreground)">Google Cloud STS</text>
+            <text x="902" y="230" font-size="12" fill="var(--muted-foreground)">• Verifies JWKS signature</text>
+            <text x="902" y="248" font-size="12" fill="var(--muted-foreground)">• Checks iss, aud, exp</text>
+            <text x="902" y="266" font-size="12" fill="var(--muted-foreground)">• Maps developer subject</text>
+            <text x="902" y="284" font-size="12" fill="var(--muted-foreground)">• Mints ~60m GCP token</text>
+
+            <rect x="890" y="308" width="200" height="98" rx="8" fill="var(--card)" stroke="var(--card-border)" />
+            <text x="902" y="330" font-size="12.5" font-weight="700" fill="var(--foreground)">Model Armor + Audit</text>
+            <text x="902" y="349" font-size="12" fill="var(--muted-foreground)">• Least-privilege IAM</text>
+            <text x="902" y="366" font-size="12" fill="var(--muted-foreground)">• Scan logs automatic</text>
+            <text x="902" y="384" font-size="12" fill="var(--muted-foreground)">• User identity via</text>
+            <text x="902" y="399" font-size="12" font-weight="600" fill="#1E8E3E">  DATA_READ audit logs</text>
+          </g>
+
+          <!-- Comparison Strip -->
+          <g class="node-group" data-key="s5" filter="url(#sh2)">
+            <rect class="node-box" x="16" y="442" width="1088" height="222" rx="12" fill="var(--background)" stroke="var(--border)" stroke-width="1.3" />
+            <text x="34" y="470" font-size="13" font-weight="700" fill="var(--foreground)">InfoSec Comparison · Temporary Pilot Shortcut vs. Production Windows WAM</text>
+
+            <rect x="34" y="486" width="510" height="162" rx="10" fill="#D93025" fill-opacity="0.06" stroke="#D93025" stroke-width="1.2" />
+            <text x="50" y="510" font-size="12.5" font-weight="700" fill="#D93025">✗ Temporary Pilot Shortcut (DO NOT USE IN PROD)</text>
+            <text x="50" y="534" font-size="12" fill="var(--foreground)">• Required "Allow public client flows = Yes" (Device Code)</text>
+            <text x="50" y="556" font-size="12" fill="var(--foreground)">• Static oidc_id_token.txt generated manually by IT Admin</text>
+            <text x="50" y="578" font-size="12" fill="var(--foreground)">• Contained Admin's identity in JWT claims</text>
+            <text x="50" y="600" font-size="12" fill="var(--foreground)">• Expired permanently after ~60 minutes (blocks prompts)</text>
+            <text x="50" y="624" font-size="12" fill="var(--muted-foreground)">Only meant for single-machine connectivity testing</text>
+
+            <rect x="572" y="486" width="514" height="162" rx="10" fill="#1E8E3E" fill-opacity="0.08" stroke="#1E8E3E" stroke-width="1.4" />
+            <text x="588" y="510" font-size="12.5" font-weight="700" fill="#1E8E3E">✓ Production Windows WAM (v1.2.0-enterprise-windows.4)</text>
+            <text x="588" y="534" font-size="12" fill="var(--foreground)">• Keeps "Allow public client flows = No" (OS Broker PKCE)</text>
+            <text x="588" y="556" font-size="12" fill="var(--foreground)">• Zero tokens, zero secrets, zero admin identity in Intune</text>
+            <text x="588" y="578" font-size="12" fill="var(--foreground)">• Each developer mints their own token via TPM PRT</text>
+            <text x="588" y="600" font-size="12" fill="var(--foreground)">• Auto-refreshes silently every 25 minutes indefinitely</text>
+            <text x="588" y="624" font-size="12" fill="var(--muted-foreground)">Or plug in your own binary via -IdpTokenExecutable</text>
+          </g>
+        </svg>
       </div>
-      <p id="d-body" class="detail-body"></p>
-      <p id="d-script" class="detail-script"></p>
-      <p id="d-fail" class="detail-fail"></p>
+    </div>
+
+    <!-- ==================== TAB 3: 60-MIN TIMELINE & RECOVERY ==================== -->
+    <div id="pane-timeline" class="tab-pane">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-4 overflow-x-auto">
+        <svg id="svg-timeline" class="w-full min-w-[920px] h-auto block" viewBox="0 0 1120 680" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="sh3" x="-3%" y="-4%" width="106%" height="112%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.08" />
+            </filter>
+            <marker id="a3-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1A73E8" /></marker>
+            <marker id="a3-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1E8E3E" /></marker>
+            <marker id="a3-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#D93025" /></marker>
+          </defs>
+
+          <!-- Top Panel -->
+          <rect x="16" y="14" width="1088" height="316" rx="12" fill="var(--background)" stroke="#1A73E8" stroke-width="1.3" />
+          <rect x="32" y="28" width="340" height="22" rx="11" fill="#1A73E8" fill-opacity="0.14" />
+          <text x="44" y="43" font-size="12" font-weight="700" fill="#1A73E8">NORMAL STEADY STATE · 60-MIN TOKEN LIFECYCLE</text>
+          <text x="386" y="43" font-size="12" fill="var(--muted-foreground)">Why 25-minute refresh gives 2 chances before the 50-minute freshness cutoff</text>
+
+          <line x1="68" y1="158" x2="1050" y2="158" stroke="var(--border)" stroke-width="5" stroke-linecap="round" />
+          <line x1="68" y1="158" x2="880" y2="158" stroke="#1E8E3E" stroke-width="5" stroke-linecap="round" />
+          <line x1="880" y1="158" x2="1044" y2="158" stroke="#D93025" stroke-width="5" stroke-linecap="round" />
+
+          <g class="node-group" data-key="t1" filter="url(#sh3)">
+            <circle cx="68" cy="158" r="9" fill="#1E8E3E" stroke="#FFFFFF" stroke-width="2.5" />
+            <text x="68" y="138" text-anchor="middle" font-size="12" font-weight="700" fill="#1E8E3E">0 min</text>
+            <rect class="node-box" x="30" y="178" width="218" height="128" rx="10" fill="var(--card)" stroke="#1E8E3E" stroke-width="1.4" />
+            <text x="44" y="200" font-size="12.5" font-weight="700" fill="var(--foreground)">Windows Logon / Start</text>
+            <text x="44" y="220" font-size="12" fill="var(--muted-foreground)">• Task triggers immediately</text>
+            <text x="44" y="238" font-size="12" fill="var(--muted-foreground)">• WAM mints ~60m JWT</text>
+            <text x="44" y="256" font-size="12" fill="var(--muted-foreground)">• STS mints ~60m token</text>
+            <text x="44" y="276" font-size="12" font-weight="600" fill="#1E8E3E">→ Fresh access_token</text>
+            <text x="44" y="294" font-size="12" fill="var(--muted-foreground)">Prompts ALLOW right away</text>
+          </g>
+
+          <g class="node-group" data-key="t2" filter="url(#sh3)">
+            <circle cx="474" cy="158" r="9" fill="#1A73E8" stroke="#FFFFFF" stroke-width="2.5" />
+            <text x="474" y="138" text-anchor="middle" font-size="12" font-weight="700" fill="#1A73E8">25 min (Attempt #1)</text>
+            <rect class="node-box" x="282" y="178" width="248" height="128" rx="10" fill="var(--card)" stroke="#1A73E8" stroke-width="1.4" />
+            <text x="296" y="200" font-size="12.5" font-weight="700" fill="var(--foreground)">1st Background Refresh</text>
+            <text x="296" y="220" font-size="12" fill="var(--muted-foreground)">• Runs silently (hidden)</text>
+            <text x="296" y="238" font-size="12" fill="var(--muted-foreground)">• Atomic swap resets clock</text>
+            <text x="296" y="256" font-size="12" fill="var(--muted-foreground)">  back to 0 min (~60m fresh)</text>
+            <text x="296" y="276" font-size="12" font-weight="600" fill="#E37400">If Wi-Fi drops / asleep:</text>
+            <text x="296" y="294" font-size="12" fill="var(--muted-foreground)">Token still valid 25m more!</text>
+          </g>
+
+          <g class="node-group" data-key="t3" filter="url(#sh3)">
+            <circle cx="880" cy="158" r="9" fill="#E37400" stroke="#FFFFFF" stroke-width="2.5" />
+            <text x="880" y="138" text-anchor="middle" font-size="12" font-weight="700" fill="#E37400">50 min (Attempt #2 + Cap)</text>
+            <rect class="node-box" x="562" y="178" width="272" height="128" rx="10" fill="var(--card)" stroke="#E37400" stroke-width="1.4" />
+            <text x="576" y="200" font-size="12.5" font-weight="700" fill="var(--foreground)">2nd Refresh &amp; Freshness Cap</text>
+            <text x="576" y="220" font-size="12" fill="var(--muted-foreground)">• 2nd automatic refresh fires</text>
+            <text x="576" y="238" font-size="12" fill="var(--muted-foreground)">• Recovers cleanly if 25m tick</text>
+            <text x="576" y="254" font-size="12" fill="var(--muted-foreground)">  was missed during sleep</text>
+            <text x="576" y="274" font-size="12" font-weight="600" fill="#E37400">Client rejects tokens &gt;50m</text>
+            <text x="576" y="294" font-size="12" fill="var(--muted-foreground)">(10m buffer before 60m TTL)</text>
+          </g>
+
+          <g class="node-group" data-key="t4" filter="url(#sh3)">
+            <circle cx="1044" cy="158" r="9" fill="#D93025" stroke="#FFFFFF" stroke-width="2.5" />
+            <text x="1044" y="138" text-anchor="middle" font-size="12" font-weight="700" fill="#D93025">60 min</text>
+            <rect class="node-box" x="862" y="178" width="222" height="128" rx="10" fill="var(--card)" stroke="#D93025" stroke-width="1.4" />
+            <text x="876" y="200" font-size="12.5" font-weight="700" fill="#D93025">GCP Token Expiry</text>
+            <text x="876" y="220" font-size="12" fill="var(--muted-foreground)">• Only if BOTH 25m &amp; 50m</text>
+            <text x="876" y="236" font-size="12" fill="var(--muted-foreground)">  refreshes failed</text>
+            <text x="876" y="254" font-size="12" fill="var(--muted-foreground)">  (e.g., offline &gt;50 min)</text>
+            <text x="876" y="276" font-size="12" font-weight="600" fill="#D93025">→ Fails closed cleanly</text>
+            <text x="876" y="294" font-size="12" fill="var(--muted-foreground)">Zero uninspected prompts</text>
+          </g>
+
+          <path d="M 474 116 C 474 72, 68 72, 68 116" fill="none" stroke="#1A73E8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#a3-blue)" />
+          <rect x="176" y="68" width="194" height="22" rx="11" fill="var(--card)" stroke="#1A73E8" stroke-width="1" />
+          <text x="273" y="83" text-anchor="middle" font-size="12" font-weight="600" fill="#1A73E8">Resets clock every 25m</text>
+
+          <!-- Bottom Panel -->
+          <rect x="16" y="348" width="1088" height="318" rx="12" fill="var(--background)" stroke="#D93025" stroke-width="1.3" />
+          <rect x="32" y="362" width="358" height="22" rx="11" fill="#D93025" fill-opacity="0.12" />
+          <text x="44" y="377" font-size="12" font-weight="700" fill="#D93025">EXCEPTION PATH · FAIL-CLOSED DIAGNOSTICS &amp; RECOVERY</text>
+          <text x="404" y="377" font-size="12" fill="var(--muted-foreground)">What happens if a laptop is offline, needs first-time MFA, or hits a config error</text>
+
+          <g class="node-group" data-key="r1" filter="url(#sh3)">
+            <rect class="node-box" x="32" y="404" width="230" height="170" rx="10" fill="var(--card)" stroke="#D93025" stroke-width="1.4" />
+            <rect x="32" y="404" width="230" height="6" rx="3" fill="#D93025" />
+            <text x="46" y="428" font-size="12.5" font-weight="700" fill="var(--foreground)">1. Refresh Fails</text>
+            <text x="46" y="448" font-size="12" fill="var(--muted-foreground)">Common causes:</text>
+            <text x="46" y="468" font-size="12" fill="var(--foreground)">• First-run MFA / test VM</text>
+            <text x="46" y="486" font-size="12" fill="var(--foreground)">• Laptop offline / VPN down</text>
+            <text x="46" y="504" font-size="12" fill="var(--foreground)">• Proxy CA or aud mismatch</text>
+            <text x="46" y="530" font-size="12" font-family="ui-monospace, monospace" fill="#D93025">Writes redacted JSON:</text>
+            <text x="46" y="548" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">last_auth_error.json</text>
+            <text x="46" y="564" font-size="12" fill="var(--muted-foreground)">(strips all JWTs &amp; tokens)</text>
+          </g>
+          <line x1="262" y1="489" x2="296" y2="489" stroke="#D93025" stroke-width="2" marker-end="url(#a3-red)" />
+
+          <g class="node-group" data-key="r2" filter="url(#sh3)">
+            <rect class="node-box" x="302" y="404" width="246" height="170" rx="10" fill="var(--card)" stroke="#E37400" stroke-width="1.4" />
+            <rect x="302" y="404" width="246" height="6" rx="3" fill="#E37400" />
+            <text x="316" y="428" font-size="12.5" font-weight="700" fill="var(--foreground)">2. Actionable Block Banner</text>
+            <text x="316" y="448" font-size="12" fill="var(--muted-foreground)">Antigravity blocks &amp; shows:</text>
+            <rect x="316" y="460" width="218" height="76" rx="6" fill="var(--background)" stroke="var(--card-border)" />
+            <text x="324" y="479" font-size="12" font-family="ui-monospace, monospace" fill="#D93025">NO_WAM_ACCOUNT</text>
+            <text x="324" y="497" font-size="12" font-family="ui-monospace, monospace" fill="#E37400">STS_AUDIENCE_MISMATCH</text>
+            <text x="324" y="515" font-size="12" font-family="ui-monospace, monospace" fill="#1A73E8">TLS_CERT_ERROR</text>
+            <text x="324" y="531" font-size="12" fill="var(--muted-foreground)">+ exact fix command</text>
+            <text x="316" y="558" font-size="12" fill="var(--muted-foreground)">No blind troubleshooting</text>
+          </g>
+          <line x1="548" y1="489" x2="582" y2="489" stroke="#1A73E8" stroke-width="2" marker-end="url(#a3-blue)" />
+
+          <g class="node-group" data-key="r3" filter="url(#sh3)">
+            <rect class="node-box" x="588" y="404" width="246" height="170" rx="10" fill="var(--card)" stroke="#1A73E8" stroke-width="1.4" />
+            <rect x="588" y="404" width="246" height="6" rx="3" fill="#1A73E8" />
+            <text x="602" y="428" font-size="12.5" font-weight="700" fill="var(--foreground)">3. Self-Heal or 1-Time Sign-In</text>
+            <text x="602" y="450" font-size="12" font-weight="600" fill="#1A73E8">If offline / network blip:</text>
+            <text x="602" y="468" font-size="12" fill="var(--muted-foreground)">• Next 25m tick auto-heals</text>
+            <text x="602" y="494" font-size="12" font-weight="600" fill="#E37400">If NO_WAM_ACCOUNT (1x):</text>
+            <rect x="602" y="504" width="218" height="22" rx="4" fill="var(--background)" stroke="var(--card-border)" />
+            <text x="608" y="519" font-size="12" font-family="ui-monospace, monospace" fill="var(--code-foreground)">--interactive-signin</text>
+            <text x="602" y="544" font-size="12" fill="var(--muted-foreground)">Then sync-user-nandi.ps1</text>
+            <text x="602" y="560" font-size="12" fill="var(--muted-foreground)">(standard user — no admin)</text>
+          </g>
+          <line x1="834" y1="489" x2="868" y2="489" stroke="#1E8E3E" stroke-width="2" marker-end="url(#a3-green)" />
+
+          <g class="node-group" data-key="r4" filter="url(#sh3)">
+            <rect class="node-box" x="874" y="404" width="214" height="170" rx="10" fill="#1E8E3E" fill-opacity="0.08" stroke="#1E8E3E" stroke-width="1.6" />
+            <rect x="874" y="404" width="214" height="6" rx="3" fill="#1E8E3E" />
+            <text x="888" y="428" font-size="12.5" font-weight="700" fill="#1E8E3E">4. Auto-Recovery</text>
+            <text x="888" y="452" font-size="12" fill="var(--foreground)">✓ Fresh access_token</text>
+            <text x="888" y="474" font-size="12" fill="var(--foreground)">✓ Clears error JSON</text>
+            <text x="888" y="496" font-size="12" fill="var(--foreground)">✓ Immediate ALLOW</text>
+            <text x="888" y="514" font-size="12" fill="var(--foreground)">  (no IDE restart needed)</text>
+            <text x="888" y="544" font-size="12" fill="var(--muted-foreground)">25-min silent refreshes</text>
+            <text x="888" y="560" font-size="12" fill="var(--muted-foreground)">resume automatically</text>
+          </g>
+
+          <text x="32" y="644" font-size="12" fill="var(--muted-foreground)">
+            Note: The 25-minute refresh interval is configurable in the Nandi-User-WIF-Sync Scheduled Task (any value comfortably under 50 minutes works).
+          </text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Shared Interactive Talking-Points Drawer -->
+    <div id="detail-panel" class="rounded-xl bg-[var(--card)] border border-[var(--card-border)] p-4 text-xs space-y-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span id="d-title" class="font-semibold text-sm text-[var(--foreground)]"></span>
+        <span id="d-persona" class="px-2.5 py-0.5 rounded-full font-medium text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]"></span>
+      </div>
+      <p id="d-body" class="text-[var(--foreground)] leading-relaxed"></p>
+      <p id="d-script" class="font-mono text-[var(--code-foreground)] bg-[var(--background)] border border-[var(--card-border)] rounded px-2.5 py-1.5"></p>
+      <p id="d-fail" class="text-[var(--muted-foreground)]"></p>
     </div>
   </div>
 
   <script>
-    const STEPS = {
-      1: {
-        title: "Step 1 · Prepare Offline MDM Package",
-        persona: "IT Admin",
-        body: "Stages all pinned Windows Python wheels (google-auth, requests, urllib3, certifi, cryptography, msal[broker]), the Nandi plugin (including get_entra_token.py), and optional Antigravity/Python installers once on an admin workstation.",
-        script: "Script: AGY-Plugin\\bin\\build-offline-bundle.ps1 -OutputDir .\\nandi-mdm-bundle -PythonVersion 315",
-        fail: "Zero user or admin tokens and zero secrets are placed in the bundle. Match -PythonVersion to your corporate Python 3.9+ version (or stage python-amd64.exe as an isolated fallback)."
-      },
-      2: {
-        title: "Step 2 · Configure Microsoft Entra ID & Google Cloud Trust",
-        persona: "IT Admin → Microsoft & Google Cloud",
-        body: "On your existing Workforce Pool Entra App Registration, adds the Mobile and desktop applications redirect URI (ms-appx-web://microsoft.aad.brokerplugin/<CLIENT_ID>) while keeping Allow public client flows = No and leaving the Web platform untouched. Enables programmatic sign-in and grants least-privilege Model Armor IAM roles on the Google Cloud Workforce Pool.",
-        script: "Command: gcloud iam workforce-pools update WORKFORCE_POOL_ID --location=global --no-disable-programmatic-signin",
-        fail: "Grant admin consent for delegated User.Read (MSAL requires a non-reserved scope to issue an OIDC id_token; Microsoft Graph is never called) and confirm v2.0 tokens in the Entra App Manifest."
-      },
-      3: {
-        title: "Step 3 · Silent Laptop Deployment (Intune / SCCM)",
-        persona: "Developer Laptop (SYSTEM)",
-        body: "Installs Antigravity (if bundled) with All-Users shortcuts, builds an admin-locked offline .venv with msal[broker] under C:\\Program Files\\Nandi, auto-generates C:\\ProgramData\\Nandi\\bin\\get-entra-token.cmd (or wires a custom -IdpTokenExecutable), writes admin_settings.json + standalone hooks.json + cred-config.template.json, merges corporate Root CAs, and registers Nandi-User-WIF-Sync.",
-        script: "Script: install-enterprise-windows.ps1 -AuthMode WorkforceOIDC -EntraTenantId <TID> -EntraClientId <CID> -EnableGranularGeminiAcls",
-        fail: "Fail-fast setup checks validate Entra GUID/domain format and reject invalid token sources upfront. Re-running the installer upgrades cleanly in place with no manual cleanup required."
-      },
-      4: {
-        title: "Step 4 · Per-User Background Sync Task",
-        persona: "Developer Laptop (Logged-In User)",
-        body: "Scheduled task Nandi-User-WIF-Sync runs at Windows logon and every 25 minutes as the currently logged-in developer (never as SYSTEM or IT Admin). Restores hooks.json if drifted and materializes %LOCALAPPDATA%\\Nandi\\cred-config.json.",
-        script: "Scripts: AGY-Plugin\\bin\\sync-user-nandi.ps1 -AuthMode WorkforceOIDC → channels\\sync-workforceoidc.ps1",
-        fail: "Manual refresh as a standard user (no admin rights needed): & \"C:\\Program Files\\Nandi\\AGY-Plugin\\bin\\sync-user-nandi.ps1\" -AuthMode WorkforceOIDC"
-      },
-      5: {
-        title: "Step 5 · Obtain Microsoft Entra ID OIDC Token (Windows WAM)",
-        persona: "Developer Laptop ↔ Microsoft Entra ID",
-        body: "Invokes C:\\ProgramData\\Nandi\\bin\\get-entra-token.cmd → AGY-Plugin\\bin\\get_entra_token.py (Python MSAL with Windows WAM enabled). On Entra-joined laptops, signs in silently against the developer's Primary Refresh Token (PRT) sealed inside the laptop's TPM (Trusted Platform Module — built-in hardware security chip), saves a Windows DPAPI-encrypted account handle to %LOCALAPPDATA%\\Nandi\\cache\\msal_wam_cache.bin, and returns a fresh ~60-minute OIDC id_token in AIP-4117 JSON.",
-        script: "Helper: AGY-Plugin\\bin\\get_entra_token.py (bundled in v1.2.0-enterprise-windows.3; bypassed if using -IdpTokenExecutable)",
-        fail: "Zero static token files and zero client_secret on laptops. Strictly silent (fail-closed); only on non-Entra-joined VMs or if Conditional Access/consent requires first-time MFA does a user run C:\\ProgramData\\Nandi\\bin\\get-entra-token.cmd --interactive-signin once."
-      },
-      6: {
-        title: "Step 6 · Google Cloud STS Token Exchange",
-        persona: "Developer Laptop → Google Cloud STS",
-        body: "Exchanges the Entra OIDC JWT at sts.googleapis.com/v1/token against the Workforce Identity Pool. Google STS validates the issuer, audience, expiry, and RS256 signature against Microsoft's public keys and returns a ~1 hour GCP OAuth2 access token attributed to the individual developer.",
-        script: "Script: AGY-Plugin\\src\\cli\\refresh_adc_token.py (google-auth external_account)",
-        fail: "Network requirement: Outbound HTTPS (TCP 443) to sts.googleapis.com with corporate Root CA trusted (auto-merged into C:\\ProgramData\\Nandi\\certs\\combined-ca-bundle.pem)."
-      },
-      7: {
-        title: "Step 7 · Write Per-User Local Token Cache",
-        persona: "Developer Laptop (User AppData)",
-        body: "Atomically writes the short-lived GCP OAuth2 access token to the developer's private AppData cache. Refreshed every 25 minutes (configurable) so active sessions always have a fresh token well before the 50-minute local freshness cutoff.",
-        script: "Cache file: %LOCALAPPDATA%\\Nandi\\cache\\access_token",
-        fail: "Health check: File exists, is non-empty, and LastWriteTime is under 50 minutes old. On refresh errors, a redacted diagnostic is written to %LOCALAPPDATA%\\Nandi\\cache\\last_auth_error.json (and auto-cleared on recovery)."
-      },
-      8: {
-        title: "Step 8 · Developer Submits Prompt in Antigravity",
-        persona: "Developer → Antigravity IDE",
-        body: "On every prompt, Antigravity invokes the standalone PreInvocation hook before forwarding anything to the LLM or executing tools.",
-        script: "Files: %USERPROFILE%\\.gemini\\config\\hooks.json → AGY-Plugin\\src\\hooks\\model_armor_hook.py",
-        fail: "Enforcement: Standalone hooks.json has no user-facing toggle in the Plugins UI and is locked read-only when -EnableGranularGeminiAcls is passed."
-      },
-      9: {
-        title: "Step 9 · Model Armor Inspection",
-        persona: "Developer Laptop → Google Cloud Model Armor",
-        body: "Reads the cached access_token locally and calls the regional Model Armor sanitizeUserPrompt endpoint using the locked golden config.yaml template.",
-        script: "Script: AGY-Plugin\\src\\model_armor\\client.py → modelarmor.<region>.rep.googleapis.com",
-        fail: "Observability: Every scan is logged in Cloud Logging under modelarmor.googleapis.com/sanitize_operations with individual developer attribution."
-      },
-      10: {
-        title: "Decision Gate · Fail-Closed Policy Check",
-        persona: "Nandi Security Gateway",
-        body: "Permits the prompt only when authentication succeeded AND Model Armor returned NO_MATCH_FOUND (or the template is configured in INSPECT_ONLY shadow mode).",
-        script: "Components: model_armor_hook.py + model_armor/client.py + model_armor/policy_evaluator.py",
-        fail: "Fail-closed guarantee: Missing/expired tokens, network outages, or policy detections never bypass the gate."
-      },
-      11: {
-        title: "Outcome · ALLOW Prompt",
-        persona: "Developer",
-        body: "Clean prompt proceeds immediately to Antigravity / Gemini with no interactive auth prompts.",
-        script: "CLI verification: grc_admin.py test-prompt \"hello\" → FINAL DECISION: >>> ALLOW <<<",
-        fail: "Typical added overhead: single regional Model Armor API call (zero STS latency on the hot path)."
-      },
-      12: {
-        title: "Outcome · BLOCK (Fail-Closed) & Local Audit",
-        persona: "Nandi Security Gateway → Developer",
-        body: "Blocks the prompt and tool execution for the turn, displays the policy block message, and writes a tamper-evident SHA-256 hash-chained record locally.",
-        script: "Script & Log: AGY-Plugin\\src\\governance\\audit_logger.py → %LOCALAPPDATA%\\Nandi\\logs\\fsi_audit.log",
-        fail: "Compliance: Both Cloud Logging and local hash-chained audit logs preserve full developer attribution; auth failures surface actionable redacted codes from last_auth_error.json."
-      }
+    const DETAILS = {
+      f1: { title: "Step 1 · Prepare Offline MDM Package", persona: "IT Admin", body: "Downloads pinned 64-bit Windows wheels (google-auth, requests, urllib3, certifi, cryptography, msal[broker]) and stages Nandi + optional installers once on an admin workstation.", script: "AGY-Plugin\\bin\\build-offline-bundle.ps1 -OutputDir .\\nandi-mdm-bundle -PythonVersion 315", fail: "Zero tokens, zero admin identity, and zero secrets are ever placed in the Intune bundle." },
+      f2: { title: "Step 2 · Configure Microsoft Entra ID & Google Cloud Trust", persona: "IT Admin → Entra ID & GCP", body: "Adds the Windows WAM redirect URI (ms-appx-web://microsoft.aad.brokerplugin/<CLIENT_ID>) under Mobile and desktop applications on the existing Workforce Pool Entra app while keeping Allow public client flows = No. Enables programmatic sign-in on the Workforce Pool.", script: "gcloud iam workforce-pools update WORKFORCE_POOL_ID --location=global --no-disable-programmatic-signin", fail: "Grant admin consent for delegated User.Read (Graph is never called) and confirm v2.0 tokens in Manifest." },
+      f3: { title: "Step 3 · Silent Laptop Deployment (Intune / SCCM)", persona: "Developer Laptop (SYSTEM)", body: "Installs isolated offline .venv, locks C:\\Program Files\\Nandi & C:\\ProgramData\\Antigravity read-only, generates get-entra-token.cmd (or wires custom -IdpTokenExecutable), merges corporate Root CAs, and registers Nandi-User-WIF-Sync.", script: "install-enterprise-windows.ps1 -AuthMode WorkforceOIDC -EntraTenantId <TID> -EntraClientId <CID> -EnableGranularGeminiAcls", fail: "Upgrades cleanly in place on re-runs; fail-fast validation catches placeholder or invalid IDs upfront." },
+      f4: { title: "Step 4 · Per-User Background Sync Task", persona: "Developer Laptop (Logged-In User)", body: "Scheduled task Nandi-User-WIF-Sync runs at logon and every 25 minutes as the logged-in developer (never SYSTEM). Restores hooks.json if drifted and builds %LOCALAPPDATA%\\Nandi\\cred-config.json.", script: "AGY-Plugin\\bin\\sync-user-nandi.ps1 -AuthMode WorkforceOIDC", fail: "Standard users can run sync-user-nandi.ps1 directly anytime with zero admin rights." },
+      f5: { title: "Step 5 · Obtain Microsoft Entra ID OIDC Token (Windows WAM)", persona: "Developer Laptop ↔ Entra ID", body: "Uses Windows WAM against the developer's TPM-sealed Primary Refresh Token (PRT) to mint a fresh ~60-minute RS256 OIDC id_token in AIP-4117 JSON, storing only a DPAPI-encrypted account handle in msal_wam_cache.bin.", script: "C:\\ProgramData\\Nandi\\bin\\get-entra-token.cmd → AGY-Plugin\\bin\\get_entra_token.py", fail: "Zero client_secret on laptops; completely bypassed if IT supplies their own -IdpTokenExecutable." },
+      f6: { title: "Step 6 · Google Cloud STS Token Exchange", persona: "Developer Laptop → Google STS", body: "Exchanges the Entra id_token at sts.googleapis.com/v1/token. Google STS verifies Microsoft's JWKS signature, issuer, audience, and expiry, returning a ~60-minute GCP OAuth2 access token.", script: "AGY-Plugin\\src\\cli\\refresh_adc_token.py", fail: "Requires outbound HTTPS (TCP 443) to sts.googleapis.com; corporate Root CAs auto-merged for Zscaler/Netskope." },
+      f7: { title: "Step 7 · Local Per-User Token Cache", persona: "Developer Laptop (User AppData)", body: "Atomically writes the ~60-minute GCP access_token to the developer's private AppData folder so prompt inspection has zero STS round-trip latency.", script: "%LOCALAPPDATA%\\Nandi\\cache\\access_token", fail: "Rejected locally if >50 minutes old; failures write redacted diagnostics to last_auth_error.json." },
+      f8: { title: "Step 8 · Developer Sends Prompt in Antigravity", persona: "Developer → Antigravity IDE", body: "Antigravity triggers the standalone PreInvocation hook on every prompt before anything reaches the LLM or tools.", script: "%USERPROFILE%\\.gemini\\config\\hooks.json → model_armor_hook.py", fail: "Not listed in the Plugins UI — users have no toggle to disable it." },
+      f9: { title: "Step 9 · Model Armor Inspection", persona: "Developer Laptop → Model Armor", body: "Reads local access_token and calls regional modelarmor.<region>.rep.googleapis.com/...:sanitizeUserPrompt under the individual developer's Workforce Pool identity.", script: "AGY-Plugin\\src\\model_armor\\client.py", fail: "Scan results log automatically; enable DATA_READ Data Access audit logs for modelarmor.googleapis.com to record per-user identity in Cloud Audit Logs." },
+      f10: { title: "Decision Gate · Fail-Closed Policy Check", persona: "Nandi Security Gateway", body: "Allows the prompt only when authentication succeeded AND Model Armor returns NO_MATCH_FOUND (or INSPECT_ONLY shadow mode).", script: "model_armor_hook.py + policy_evaluator.py", fail: "Missing/expired tokens, offline state, or policy violations never bypass the gate." },
+      f11: { title: "Outcome · ALLOW Prompt", persona: "Developer", body: "Clean prompt proceeds immediately to Gemini with zero auth prompts.", script: "grc_admin.py test-prompt \"hello\" → FINAL DECISION: >>> ALLOW <<<", fail: "Single regional Model Armor API call on the hot path." },
+      f12: { title: "Outcome · BLOCK (Fail-Closed) & Audit", persona: "Nandi Security Gateway → Developer", body: "Blocks the turn, surfaces exact policy or redacted auth diagnostic reason, and logs a SHA-256 hash-chained local audit entry.", script: "%LOCALAPPDATA%\\Nandi\\logs\\fsi_audit.log", fail: "Auth blocks display exact remediation from last_auth_error.json." },
+
+      s1: { title: "Zone 1 · Intune Package (Zero-Secret Guarantee)", persona: "InfoSec Talking Point", body: "Nothing sensitive ever enters Intune or SCCM. The package holds only pinned Python wheels, Nandi scripts, and public IDs (Tenant ID, Client ID, Workforce Pool ID). No admin token, no user token, and no client_secret.", script: "Package contents: wheels\\, AGY-Plugin\\, install-enterprise-windows.ps1", fail: "Answers: 'Why did we see an admin's details in the decoded JWT?' — That was only the temporary manual pilot file; never shipped in production." },
+      s2: { title: "Zone 2 · Admin-Locked Disk & Tamper Protection", persona: "Endpoint Security Talking Point", body: "Both C:\\Program Files\\Nandi and C:\\ProgramData\\Antigravity are owned by Administrators with Read & Execute only for standard users. C:\\ProgramData\\Antigravity\\admin_settings.json uses Google Antigravity's officially GA MDM configuration (docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools/deploy-enterprise-gateway#deploy-mdm). Nandi runs as a standalone hooks.json (not a toggleable UI plugin) and self-heals every 25 minutes.", script: "ACLs: SYSTEM/Admins Full Control · Standard Users RX only · -EnableGranularGeminiAcls", fail: "Developers run as standard non-admin Windows users with zero WSL dependency." },
+      s3: { title: "Zone 3 · Hardware TPM & Per-User Profile Isolation", persona: "Identity & Crypto Talking Point", body: "The long-lived Primary Refresh Token (PRT) stays sealed inside the laptop's TPM hardware chip and is never readable by Python or stored on disk. msal_wam_cache.bin is DPAPI-encrypted (CryptProtectData) to that exact user + laptop, and access_token lives ~60 min in the user's private AppData.", script: "TPM (Windows LSA) → DPAPI %LOCALAPPDATA%\\Nandi\\cache\\msal_wam_cache.bin → ~60m access_token", fail: "Copying any file from %LOCALAPPDATA%\\Nandi\\cache\\ to another machine cannot decrypt msal_wam_cache.bin or access the PRT." },
+      s4: { title: "Zone 4 · Cloud Verification & Least-Privilege Audit", persona: "Cloud IAM & Compliance Talking Point", body: "Entra ID keeps Allow public client flows = No and enforces Conditional Access / MFA on every refresh via the OS-owned WAM broker URI. Google STS verifies Microsoft's JWKS signature and grants only Model Armor roles.", script: "ms-appx-web://microsoft.aad.brokerplugin/<CLIENT_ID> · roles/modelarmor.user", fail: "Enable DATA_READ Data Access audit logs on modelarmor.googleapis.com to record per-user identity in Cloud Audit Logs." },
+      s5: { title: "Pilot Shortcut vs. Production Windows WAM", persona: "Executive Summary", body: "Directly contrasts why the early single-laptop pilot needed 'Allow public client flows = Yes' and a manual 60-minute oidc_id_token.txt, whereas v1.2.0-enterprise-windows.4 eliminates both completely.", script: "Allow public client flows = No · Zero static tokens · Indefinite 25-min refresh", fail: "If InfoSec prefers an internally compiled/signed auth binary, pass -IdpTokenExecutable instead of -EntraTenantId/-EntraClientId." },
+
+      t1: { title: "T = 0 min · Logon & Initial Token Mint", persona: "Steady-State Timeline", body: "When the developer signs into Windows, Nandi-User-WIF-Sync triggers immediately, acquires a fresh ~60-minute Entra id_token via Windows WAM, exchanges it at Google STS, and writes cache\\access_token.", script: "Trigger: AtLogOn (runs as logged-in developer, hidden window)", fail: "No user interaction needed on Entra-joined laptops with User.Read admin consent granted." },
+      t2: { title: "T = 25 min · First Background Refresh (Normal Reset)", persona: "Steady-State Timeline", body: "25 minutes later, the scheduled task runs silently and atomically replaces cache\\access_token with a brand-new ~60-minute token — resetting the clock to 0. If the laptop is asleep or briefly offline, the existing token remains valid for another 25 minutes.", script: "Schedule: Every 25 minutes (configurable in Nandi-User-WIF-Sync)", fail: "Atomic file swap ensures Antigravity never reads a half-written token file." },
+      t3: { title: "T = 50 min · Second Refresh Opportunity & Local Freshness Cutoff", persona: "Safety Margin", body: "Even if the 25-minute refresh missed (e.g., laptop woke from sleep or reconnected to Wi-Fi), the 50-minute refresh recovers cleanly. ModelArmorClient rejects cached tokens older than 50 minutes (10-minute safety buffer before GCP's 60-minute hard expiry).", script: "TOKEN_FILE_MAX_AGE_SECONDS = 3000 (50 minutes)", fail: "Two full refresh attempts happen before any active developer can hit expiry." },
+      t4: { title: "T = 60 min · Hard Expiry (Fail-Closed)", persona: "Offline / Outage Behavior", body: "Only reached if the laptop stays offline or unable to authenticate for >50 minutes straight. Nandi fails closed and blocks prompts until connectivity/auth returns — never sending uninspected prompts to Gemini.", script: "Fail-Closed Policy: DENY on expired/missing token", fail: "Zero uninspected prompt leakage even during prolonged network outages." },
+      r1: { title: "1. Refresh Failure Writes Redacted Diagnostics", persona: "Failure & Recovery", body: "Whenever background refresh fails, refresh_adc_token.py strips any JWTs/Bearer tokens/secrets and writes a structured error JSON to %LOCALAPPDATA%\\Nandi\\cache\\last_auth_error.json.", script: "%LOCALAPPDATA%\\Nandi\\cache\\last_auth_error.json", fail: "Safe for helpdesk tickets and logs — zero credentials ever written to the diagnostic file." },
+      r2: { title: "2. Actionable Block Banner in Antigravity", persona: "Failure & Recovery", body: "Instead of a cryptic error, Antigravity displays the exact error code and remediation step (e.g., NO_WAM_ACCOUNT on first-run MFA/consent/non-Entra VM; STS_AUDIENCE_MISMATCH, TLS_CERT_ERROR, or NETWORK_TIMEOUT after seeding).", script: "grc_admin.py test-prompt \"hello\" surfaces the same exact diagnostic code", fail: "Cuts IT support triage from hours to seconds." },
+      r3: { title: "3. Automatic Self-Heal or One-Time Interactive Sign-In", persona: "Failure & Recovery", body: "Network/VPN drops self-heal automatically on the next 25-minute run (or immediately via sync-user-nandi.ps1). Only non-Entra VMs or Conditional Access first-time MFA require running get-entra-token.cmd --interactive-signin once.", script: "C:\\ProgramData\\Nandi\\bin\\get-entra-token.cmd --interactive-signin", fail: "Standard users can run both --interactive-signin and sync-user-nandi.ps1 with zero admin privileges." },
+      r4: { title: "4. Clean Auto-Recovery (No IDE Restart)", persona: "Failure & Recovery", body: "As soon as a refresh succeeds, cache\\access_token is updated, last_auth_error.json is automatically deleted, and the very next prompt in Antigravity returns ALLOW without restarting the IDE.", script: "Auto-deletes %LOCALAPPDATA%\\Nandi\\cache\\last_auth_error.json on success", fail: "All subsequent 25-minute refreshes continue silently." }
     };
 
-    function selectStep(id) {
-      const s = STEPS[id];
-      if (!s) return;
-      document.getElementById("d-title").textContent = s.title;
-      document.getElementById("d-persona").textContent = s.persona;
-      document.getElementById("d-body").textContent = s.body;
-      document.getElementById("d-script").textContent = s.script;
-      document.getElementById("d-fail").textContent = s.fail;
+    const TAB_DEFAULTS = { flow: "f5", security: "s3", timeline: "t2" };
+    let activeTab = "flow";
+
+    function selectItem(key) {
+      const d = DETAILS[key];
+      if (!d) return;
+      document.getElementById("d-title").textContent = d.title;
+      document.getElementById("d-persona").textContent = d.persona;
+      document.getElementById("d-body").textContent = d.body;
+      document.getElementById("d-script").textContent = d.script;
+      document.getElementById("d-fail").textContent = d.fail;
       document.querySelectorAll(".node-group").forEach((g) => {
-        g.classList.toggle("is-selected", g.dataset.step === String(id));
+        g.classList.toggle("is-selected", g.dataset.key === key);
       });
     }
 
     document.querySelectorAll(".node-group").forEach((g) => {
-      g.addEventListener("click", () => selectStep(g.dataset.step));
+      g.addEventListener("click", () => selectItem(g.dataset.key));
     });
 
-    // Theme toggle
-    const btnTheme = document.getElementById("btn-theme");
-    btnTheme.addEventListener("click", () => {
-      const root = document.documentElement;
-      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      btnTheme.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("is-active", isAct);
+          b.classList.toggle("text-[var(--muted-foreground)]", !isAct);
+        });
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("is-active", p.id === `pane-${activeTab}`));
+        selectItem(TAB_DEFAULTS[activeTab]);
+      });
     });
 
-    // Presentation View toggle
     const detailPanel = document.getElementById("detail-panel");
     const btnPresent = document.getElementById("btn-present");
     let presenting = false;
     btnPresent.addEventListener("click", () => {
       presenting = !presenting;
       detailPanel.style.display = presenting ? "none" : "";
-      btnPresent.textContent = presenting ? "Show Details" : "Presentation View";
+      btnPresent.textContent = presenting ? "Show Talking Points" : "Presentation View";
     });
 
     function buildResolvedSvgString(forceLightBg) {
-      const svg = document.getElementById("arch1-svg");
+      const svg = document.getElementById(`svg-${activeTab}`);
       const clone = svg.cloneNode(true);
       clone.setAttribute("width", "1120");
       clone.setAttribute("height", "680");
@@ -662,7 +649,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "antigravity-nandi-arch1-oidc-flow.svg";
+      a.download = `nandi-${activeTab}.svg`;
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -683,13 +670,13 @@
         URL.revokeObjectURL(url);
         const a = document.createElement("a");
         a.href = canvas.toDataURL("image/png");
-        a.download = "antigravity-nandi-arch1-oidc-flow-2x.png";
+        a.download = `nandi-${activeTab}-2x.png`;
         a.click();
       };
       img.src = url;
     });
 
-    selectStep(5);
+    selectItem("f5");
   </script>
 </body>
 </html>
