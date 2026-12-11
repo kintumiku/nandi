@@ -488,6 +488,22 @@ if (-not (Test-Path $SrcChannelModule -PathType Leaf)) {
 $WifProviderName = $WifProvider -replace '^//iam\.googleapis\.com/', ''
 $TokenFileSetting = Test-ChannelParameters
 
+if ($SkipAdminSettings -and $DisableMarketplace) {
+    throw "Cannot combine -SkipAdminSettings with -DisableMarketplace because -DisableMarketplace only modifies admin_settings.json."
+}
+if (($AuthMode -eq "WorkloadX509") -and (($TokenSessionMinutes -gt 60) -or ($RefreshIntervalMinutes -gt 45))) {
+    throw "Invalid refresh/session timing for WorkloadX509: Google STS X.509 mTLS tokens are capped at 60 minutes (max -TokenSessionMinutes 60, max -RefreshIntervalMinutes 45)."
+}
+$MaxSafeRefresh = if ($TokenSessionMinutes -le 60) {
+    [math]::Max(5, $TokenSessionMinutes - 15)
+} else {
+    [int][math]::Floor($TokenSessionMinutes / 2)
+}
+if ($RefreshIntervalMinutes -gt $MaxSafeRefresh) {
+    throw "Invalid -RefreshIntervalMinutes ($RefreshIntervalMinutes) for -TokenSessionMinutes ($TokenSessionMinutes): must be <= $MaxSafeRefresh minutes to preserve retry margin before expiry."
+}
+$TokenFileMaxAgeSeconds = [math]::Max(300, ($TokenSessionMinutes - 10) * 60)
+
 # Stage 1: Silent Antigravity (NSIS /S) and 64-bit Python (>= 3.9) verification/installation.
 Write-Host "[Stage 1/6] Installing Antigravity and verifying 64-bit Python (>= 3.9)..."
 $AgyInstaller = Join-Path $BundleDir "Antigravity-x64.exe"
@@ -555,22 +571,6 @@ if (-not $PythonExe) {
     $PythonInfo = $PostCheck.Reason
 }
 Write-Host "  Using $PythonInfo at $PythonExe"
-
-if ($SkipAdminSettings -and $DisableMarketplace) {
-    throw "Cannot combine -SkipAdminSettings with -DisableMarketplace because -DisableMarketplace only modifies admin_settings.json."
-}
-if (($AuthMode -eq "WorkloadX509") -and (($TokenSessionMinutes -gt 60) -or ($RefreshIntervalMinutes -gt 45))) {
-    throw "Invalid refresh/session timing for WorkloadX509: Google STS X.509 mTLS tokens are capped at 60 minutes (max -TokenSessionMinutes 60, max -RefreshIntervalMinutes 45)."
-}
-$MaxSafeRefresh = if ($TokenSessionMinutes -le 60) {
-    [math]::Max(5, $TokenSessionMinutes - 15)
-} else {
-    [int][math]::Floor($TokenSessionMinutes / 2)
-}
-if ($RefreshIntervalMinutes -gt $MaxSafeRefresh) {
-    throw "Invalid -RefreshIntervalMinutes ($RefreshIntervalMinutes) for -TokenSessionMinutes ($TokenSessionMinutes): must be <= $MaxSafeRefresh minutes to preserve retry margin before expiry."
-}
-$TokenFileMaxAgeSeconds = [math]::Max(300, ($TokenSessionMinutes - 10) * 60)
 
 # Stage 2: Anti-squatting directories, plugin staging, and offline .venv.
 Write-Host "[Stage 2/6] Staging Nandi plugin and building offline Python .venv..."
