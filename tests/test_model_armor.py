@@ -467,10 +467,17 @@ class TestModelArmor(unittest.TestCase):
                 self.assertEqual(client.token_file_max_age_seconds, 21000)
                 self.assertEqual(client._get_auth_token(), "six-hour-pool-token")
 
-            # Env var overrides config.yaml; invalid/out-of-range falls back to default 3000s
+            # Env var overrides config.yaml; exact bounds [300, 42600] (15m-720m sessions) honored,
+            # while out-of-range or invalid values fall back to default 3000s.
             with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "18000"}, clear=False):
                 self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 18000)
-            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "999999"}, clear=False):
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "42600"}, clear=False):
+                self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 42600)
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "42601"}, clear=False):
+                self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 3000)
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "300"}, clear=False):
+                self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 300)
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "299"}, clear=False):
                 self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 3000)
             with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "not-a-number"}, clear=False):
                 self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 3000)

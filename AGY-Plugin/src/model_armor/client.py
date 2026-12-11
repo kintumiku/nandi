@@ -28,7 +28,8 @@ except ImportError:
 
 TOKEN_FILE_MAX_AGE_SECONDS = 3000
 TOKEN_FILE_MIN_AGE_SECONDS = 300
-TOKEN_FILE_MAX_CONFIGURABLE_AGE_SECONDS = 41400
+# Matches installer max: (720 min GCP Workforce Pool max - 10 min margin) * 60 = 42600s.
+TOKEN_FILE_MAX_CONFIGURABLE_AGE_SECONDS = 42600
 
 
 @dataclasses.dataclass
