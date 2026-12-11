@@ -24,6 +24,7 @@ param(
     [int]$RefreshIntervalMinutes = 25,
     [switch]$EnableGranularGeminiAcls,
     [switch]$DisableMarketplace,
+    [switch]$SkipAdminSettings,
     [Alias("h", "?")]
     [switch]$Help
 )
@@ -56,6 +57,7 @@ Optional flags:
   -RefreshIntervalMinutes  Background token refresh interval in minutes (5-45, default: 25)
   -EnableGranularGeminiAcls   Lock %USERPROFILE%\.gemini\config\hooks.json read-only
   -DisableMarketplace  Disable Antigravity Plugins and Marketplace (enabled by default)
+  -SkipAdminSettings   Do not create or modify C:\ProgramData\Antigravity\admin_settings.json (validate read-only)
   -Help, -h, -?        Show this help message
 "@
 }
@@ -199,15 +201,146 @@ function Invoke-Icacls {
     }
 }
 
+function Test-IsReparsePoint {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    $Attrs = [System.IO.File]::GetAttributes($Path)
+    return (($Attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+}
+
+function Test-IsAdminOwned {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    $Acl = Get-Acl -LiteralPath $Path
+    $OwnerSid = $Acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    return ($OwnerSid -in @("S-1-5-18", "S-1-5-32-544"))
+}
+
+function Remove-DirectoryTreeSafe {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $Attrs = [System.IO.File]::GetAttributes($Path)
+    $IsDir = (($Attrs -band [System.IO.FileAttributes]::Directory) -ne 0)
+    $IsReparse = (($Attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+    if ($IsReparse) {
+        if ($IsDir) {
+            [System.IO.Directory]::Delete($Path, $false)
+        } else {
+            [System.IO.File]::Delete($Path)
+        }
+        return
+    }
+    if (-not $IsDir) {
+        if (($Attrs -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+            [System.IO.File]::SetAttributes($Path, ($Attrs -band (-bnot [System.IO.FileAttributes]::ReadOnly)))
+        }
+        [System.IO.File]::Delete($Path)
+        return
+    }
+    $DirInfo = New-Object System.IO.DirectoryInfo($Path)
+    foreach ($Child in $DirInfo.GetFileSystemInfos()) {
+        Remove-DirectoryTreeSafe -Path $Child.FullName
+    }
+    [System.IO.Directory]::Delete($Path, $false)
+}
+
 function Reset-LockedDirectory {
     param([string]$Path, [switch]$SystemOnly)
-    if (Test-Path $Path) { Remove-Item -Path $Path -Recurse -Force }
+    Remove-DirectoryTreeSafe -Path $Path
     New-Item -ItemType Directory -Path $Path -Force | Out-Null
     Invoke-Icacls -Arguments @($Path, "/setowner", "*S-1-5-32-544")
     if ($SystemOnly) {
         Invoke-Icacls -Arguments @($Path, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F")
     } else {
         Invoke-Icacls -Arguments @($Path, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX")
+    }
+}
+
+function Initialize-AntigravityPolicyDir {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $SettingsPath = Join-Path $Path "admin_settings.json"
+    $TrustedExisting = $false
+    if (Test-Path -LiteralPath $Path) {
+        $DirAttrs = [System.IO.File]::GetAttributes($Path)
+        $DirIsDir = (($DirAttrs -band [System.IO.FileAttributes]::Directory) -ne 0)
+        $DirIsReparse = (($DirAttrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+        if ($DirIsDir -and (-not $DirIsReparse) -and (Test-IsAdminOwned -Path $Path)) {
+            $SettingsSafe = $true
+            if (Test-Path -LiteralPath $SettingsPath) {
+                if ((Test-IsReparsePoint -Path $SettingsPath) -or (-not (Test-IsAdminOwned -Path $SettingsPath))) {
+                    $SettingsSafe = $false
+                }
+            }
+            if ($SettingsSafe) {
+                $TrustedExisting = $true
+            }
+        }
+    }
+    if (-not $TrustedExisting) {
+        Reset-LockedDirectory -Path $Path
+        return
+    }
+    Invoke-Icacls -Arguments @($Path, "/setowner", "*S-1-5-32-544")
+    Invoke-Icacls -Arguments @($Path, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX")
+}
+
+function ConvertTo-OrderedHashtable {
+    param([object]$InputObject)
+    if ($null -eq $InputObject) { return $null }
+    if ($InputObject -is [System.Management.Automation.PSCustomObject]) {
+        $Map = [ordered]@{}
+        foreach ($Prop in $InputObject.PSObject.Properties) {
+            $Map[$Prop.Name] = ConvertTo-OrderedHashtable -InputObject $Prop.Value
+        }
+        return $Map
+    }
+    if (($InputObject -is [System.Collections.IEnumerable]) -and (-not ($InputObject -is [string]))) {
+        $List = @()
+        foreach ($Item in $InputObject) {
+            $List += ,(ConvertTo-OrderedHashtable -InputObject $Item)
+        }
+        return ,$List
+    }
+    return $InputObject
+}
+
+function Test-AdminSettingsObject {
+    param(
+        [Parameter(Mandatory = $true)][System.Collections.IDictionary]$Settings,
+        [Parameter(Mandatory = $true)][string]$ExpectedWifProvider,
+        [string]$AuthModeName = "",
+        [string]$CustomCaPath = "",
+        [switch]$WarnOnWifDrift
+    )
+    $GatewayEnabled = $false
+    if ($Settings.Contains("gateway") -and ($Settings["gateway"] -is [System.Collections.IDictionary])) {
+        if ($Settings["gateway"].Contains("enabled") -and [bool]$Settings["gateway"]["enabled"]) {
+            $GatewayEnabled = $true
+        }
+    }
+    if ($GatewayEnabled -and ($AuthModeName -eq "WorkforceOIDC")) {
+        Write-Warning "admin_settings.json has gateway.enabled=true alongside -AuthMode WorkforceOIDC. Antigravity Enterprise Gateway mode ignores authControls.wifProvider; Nandi standalone hooks still run."
+    }
+    if ($Settings.Contains("authControls") -and ($Settings["authControls"] -is [System.Collections.IDictionary])) {
+        $Auth = $Settings["authControls"]
+        $HasProj = $Auth.Contains("gcpProjectId") -and (-not [string]::IsNullOrWhiteSpace([string]$Auth["gcpProjectId"]))
+        $HasLoc = $Auth.Contains("gcpLocation") -and (-not [string]::IsNullOrWhiteSpace([string]$Auth["gcpLocation"]))
+        $HasLic = $Auth.Contains("licenseType") -and (-not [string]::IsNullOrWhiteSpace([string]$Auth["licenseType"]))
+        if (($HasProj -or $HasLoc) -and (-not ($HasProj -and $HasLoc -and $HasLic))) {
+            throw "Invalid existing admin_settings.json: authControls.gcpProjectId and authControls.gcpLocation require all three of gcpProjectId, gcpLocation (global|us|eu), and licenseType (enterprise|paygo), otherwise Antigravity fails closed."
+        }
+        if ($WarnOnWifDrift -and (-not $GatewayEnabled) -and $Auth.Contains("wifProvider")) {
+            $ExistingWif = ([string]$Auth["wifProvider"]).Trim() -replace '^//iam\.googleapis\.com/', ''
+            if (-not [string]::IsNullOrWhiteSpace($ExistingWif) -and ($ExistingWif -ne $ExpectedWifProvider)) {
+                Write-Warning "Existing admin_settings.json authControls.wifProvider ('$ExistingWif') differs from -WifProvider ('$ExpectedWifProvider')."
+            }
+        }
+    }
+    if ($WarnOnWifDrift -and (-not [string]::IsNullOrWhiteSpace($CustomCaPath))) {
+        $HasCa = $Settings.Contains("caCertPath") -and (-not [string]::IsNullOrWhiteSpace([string]$Settings["caCertPath"]))
+        if (-not $HasCa) {
+            Write-Warning "Existing admin_settings.json has no caCertPath set while -CustomCaPemPath was provided. Ensure your MDM profile sets caCertPath if behind a TLS-inspecting proxy."
+        }
     }
 }
 
@@ -420,6 +553,10 @@ if (-not $PythonExe) {
 }
 Write-Host "  Using $PythonInfo at $PythonExe"
 
+if ($SkipAdminSettings -and $DisableMarketplace) {
+    throw "Cannot combine -SkipAdminSettings with -DisableMarketplace because -DisableMarketplace only modifies admin_settings.json."
+}
+
 # Stage 2: Anti-squatting directories, plugin staging, and offline .venv.
 Write-Host "[Stage 2/6] Staging Nandi plugin and building offline Python .venv..."
 foreach ($LockedDir in @(
@@ -427,10 +564,12 @@ foreach ($LockedDir in @(
     $ProgramDataRoot,
     $HelperBinDir,
     (Join-Path $ProgramDataRoot "cache"),
-    (Join-Path $ProgramDataRoot "certs"),
-    $AntigravityPolicyDir
+    (Join-Path $ProgramDataRoot "certs")
 )) {
     Reset-LockedDirectory -Path $LockedDir
+}
+if (-not $SkipAdminSettings) {
+    Initialize-AntigravityPolicyDir -Path $AntigravityPolicyDir
 }
 
 $DestPlugin = Join-Path $InstallRoot "AGY-Plugin"
@@ -500,18 +639,73 @@ Set-MachineEnvSafe -Name "SSL_CERT_FILE" -Value $CombinedCaPath
 Write-Host "[Stage 4/6] Writing locked policy, credential configs, and config.yaml..."
 Install-ChannelCredentialArtifacts
 
-$AdminSettings = @{
-    caCertPath = $CombinedCaPath
-    authControls = @{
-        wifProvider = $WifProviderName
-        disableConsumerLogin = $true
+$AdminSettingsPath = Join-Path $AntigravityPolicyDir "admin_settings.json"
+if ($SkipAdminSettings) {
+    if (-not (Test-Path -LiteralPath $AdminSettingsPath)) {
+        Write-Warning "Skipping admin_settings.json (-SkipAdminSettings): file not found at $AdminSettingsPath. Ensure your separate MDM profile deploys it before users launch Antigravity."
+    } else {
+        if ((Test-IsReparsePoint -Path $AntigravityPolicyDir) -or (Test-IsReparsePoint -Path $AdminSettingsPath)) {
+            throw "Security check failed (-SkipAdminSettings): $AntigravityPolicyDir or $AdminSettingsPath is a reparse point (symlink/junction)."
+        }
+        if ((-not (Test-IsAdminOwned -Path $AntigravityPolicyDir)) -or (-not (Test-IsAdminOwned -Path $AdminSettingsPath))) {
+            throw "Security check failed (-SkipAdminSettings): $AntigravityPolicyDir and $AdminSettingsPath must be owned by SYSTEM or Administrators."
+        }
+        $RawExisting = [System.IO.File]::ReadAllText($AdminSettingsPath, $Utf8NoBom).Trim()
+        try {
+            $ParsedExisting = ConvertTo-OrderedHashtable -InputObject ($RawExisting | ConvertFrom-Json)
+        } catch {
+            throw "Invalid existing admin_settings.json at $AdminSettingsPath (-SkipAdminSettings): failed to parse JSON ($($_.Exception.Message))."
+        }
+        if (-not ($ParsedExisting -is [System.Collections.IDictionary])) {
+            throw "Invalid existing admin_settings.json at $AdminSettingsPath (-SkipAdminSettings): top-level JSON must be an object."
+        }
+        Test-AdminSettingsObject -Settings $ParsedExisting -ExpectedWifProvider $WifProviderName -AuthModeName $AuthMode -CustomCaPath $CustomCaPemPath -WarnOnWifDrift
     }
-    pluginControls = @{
-        pluginsDisabled = [bool]$DisableMarketplace
-        marketplaceDisabled = [bool]$DisableMarketplace
+} else {
+    $AdminSettings = [ordered]@{}
+    if (Test-Path -LiteralPath $AdminSettingsPath -PathType Leaf) {
+        $RawExisting = [System.IO.File]::ReadAllText($AdminSettingsPath, $Utf8NoBom).Trim()
+        if (-not [string]::IsNullOrWhiteSpace($RawExisting)) {
+            try {
+                $ParsedExisting = ConvertTo-OrderedHashtable -InputObject ($RawExisting | ConvertFrom-Json)
+            } catch {
+                throw "Invalid existing admin_settings.json at ${AdminSettingsPath}: failed to parse JSON ($($_.Exception.Message)). Fix or remove it before running the installer."
+            }
+            if (-not ($ParsedExisting -is [System.Collections.IDictionary])) {
+                throw "Invalid existing admin_settings.json at ${AdminSettingsPath}: top-level JSON must be an object."
+            }
+            $AdminSettings = $ParsedExisting
+        }
     }
+    Test-AdminSettingsObject -Settings $AdminSettings -ExpectedWifProvider $WifProviderName -AuthModeName $AuthMode -CustomCaPath $CustomCaPemPath
+
+    $KeepExistingCa = $false
+    if ($AdminSettings.Contains("caCertPath") -and (-not [string]::IsNullOrWhiteSpace([string]$AdminSettings["caCertPath"]))) {
+        $ExistingCaPath = [string]$AdminSettings["caCertPath"]
+        if (Test-Path -LiteralPath $ExistingCaPath -PathType Leaf) {
+            $KeepExistingCa = $true
+        }
+    }
+    if (-not $KeepExistingCa) {
+        $AdminSettings["caCertPath"] = $CombinedCaPath
+    }
+
+    if (-not ($AdminSettings.Contains("authControls") -and ($AdminSettings["authControls"] -is [System.Collections.IDictionary]))) {
+        $AdminSettings["authControls"] = [ordered]@{}
+    }
+    $AdminSettings["authControls"]["wifProvider"] = $WifProviderName
+    $AdminSettings["authControls"]["disableConsumerLogin"] = $true
+
+    if (-not ($AdminSettings.Contains("pluginControls") -and ($AdminSettings["pluginControls"] -is [System.Collections.IDictionary]))) {
+        $AdminSettings["pluginControls"] = [ordered]@{}
+    }
+    $ExistingPluginsDisabled = $AdminSettings["pluginControls"].Contains("pluginsDisabled") -and [bool]$AdminSettings["pluginControls"]["pluginsDisabled"]
+    $ExistingMarketplaceDisabled = $AdminSettings["pluginControls"].Contains("marketplaceDisabled") -and [bool]$AdminSettings["pluginControls"]["marketplaceDisabled"]
+    $AdminSettings["pluginControls"]["pluginsDisabled"] = ([bool]$DisableMarketplace) -or $ExistingPluginsDisabled
+    $AdminSettings["pluginControls"]["marketplaceDisabled"] = ([bool]$DisableMarketplace) -or $ExistingMarketplaceDisabled
+
+    Write-Utf8NoBom -Path $AdminSettingsPath -Content ($AdminSettings | ConvertTo-Json -Depth 10)
 }
-Write-Utf8NoBom -Path (Join-Path $AntigravityPolicyDir "admin_settings.json") -Content ($AdminSettings | ConvertTo-Json -Depth 4)
 
 $ConfigYamlPath = Join-Path $DestPlugin "config\config.yaml"
 if (-not (Test-Path $ConfigYamlPath -PathType Leaf)) {

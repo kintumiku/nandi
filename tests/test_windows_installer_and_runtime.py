@@ -583,26 +583,26 @@ class TestWindowsInstallerAndRuntime(unittest.TestCase):
     self.assertNotIn("pyyaml", install_non_comment)
     self.assertIn("channels\\install-$ModeSlug.ps1", install_text)
 
-    admin_block = re.search(r"\$AdminSettings = @\{\n(.*?)\n\}\n", install_text, re.DOTALL)
-    self.assertIsNotNone(admin_block)
-    admin_text = admin_block.group(1)
-    self.assertEqual(
-        re.findall(r"^    ([A-Za-z]+) = ", admin_text, re.MULTILINE),
-        ["caCertPath", "authControls", "pluginControls"],
-    )
-    auth_block = re.search(r"authControls = @\{\n(.*?)\n    \}", admin_text, re.DOTALL)
-    plugin_block = re.search(r"pluginControls = @\{\n(.*?)\n    \}", admin_text, re.DOTALL)
-    self.assertEqual(
-        re.findall(r"^        ([A-Za-z]+) = ", auth_block.group(1), re.MULTILINE),
-        ["wifProvider", "disableConsumerLogin"],
-    )
-    self.assertEqual(
-        re.findall(r"^        ([A-Za-z]+) = ", plugin_block.group(1), re.MULTILINE),
-        ["pluginsDisabled", "marketplaceDisabled"],
-    )
+    self.assertIn("function Remove-DirectoryTreeSafe", install_text)
+    self.assertIn("function Initialize-AntigravityPolicyDir", install_text)
+    self.assertIn("function Test-AdminSettingsObject", install_text)
+    self.assertIn("GetFileSystemInfos()", install_non_comment)
+    self.assertIn("[System.IO.Directory]::Delete($Path, $false)", install_non_comment)
+    self.assertIn("[System.IO.File]::Delete($Path)", install_non_comment)
+    self.assertIn("[System.IO.FileAttributes]::ReparsePoint", install_non_comment)
+    self.assertNotIn("Remove-Item -Path $Path -Recurse", install_non_comment)
+    self.assertNotIn("Get-ChildItem -Recurse", install_non_comment)
+    self.assertIn('"S-1-5-18", "S-1-5-32-544"', install_non_comment)
     self.assertIn("[switch]$DisableMarketplace", install_text)
-    self.assertIn("pluginsDisabled = [bool]$DisableMarketplace", plugin_block.group(1))
-    self.assertIn("marketplaceDisabled = [bool]$DisableMarketplace", plugin_block.group(1))
+    self.assertIn("[switch]$SkipAdminSettings", install_text)
+    self.assertIn("Cannot combine -SkipAdminSettings with -DisableMarketplace", install_text)
+    self.assertIn('$AdminSettings["caCertPath"] = $CombinedCaPath', install_non_comment)
+    self.assertIn('$AdminSettings["authControls"]["wifProvider"] = $WifProviderName', install_non_comment)
+    self.assertIn('$AdminSettings["authControls"]["disableConsumerLogin"] = $true', install_non_comment)
+    self.assertIn('$AdminSettings["pluginControls"]["pluginsDisabled"] = ([bool]$DisableMarketplace) -or $ExistingPluginsDisabled', install_non_comment)
+    self.assertIn('$AdminSettings["pluginControls"]["marketplaceDisabled"] = ([bool]$DisableMarketplace) -or $ExistingMarketplaceDisabled', install_non_comment)
+    self.assertIn("require all three of gcpProjectId, gcpLocation (global|us|eu), and licenseType (enterprise|paygo)", install_text)
+    self.assertIn("gateway.enabled=true alongside -AuthMode WorkforceOIDC", install_text)
     self.assertIn('PrependPath=0', install_non_comment)
     self.assertNotIn('PrependPath=1', install_non_comment)
     self.assertIn('Include_launcher=0', install_non_comment)
