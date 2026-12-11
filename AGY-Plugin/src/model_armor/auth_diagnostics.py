@@ -55,6 +55,12 @@ _ERROR_RULES = (
         "Admin must run: gcloud iam workforce-pools update <POOL_ID> --location=global --no-disable-programmatic-signin.",
     ),
     (
+        "STS_SAML_PROVIDER_NOT_OIDC",
+        ("invalid subject_token_type", "token-type:saml2"),
+        "Configured Workforce Pool provider is SAML 2.0, which does not accept OIDC id_tokens from Windows WAM.",
+        "Create an OIDC provider (recommended: dedicated Workforce Pool) and pass it via -NandiWifProvider while keeping -WifProvider on your SAML provider.",
+    ),
+    (
         "STS_AUDIENCE_MISMATCH",
         ("invalid_target", "wrong_audience", "invalid_client", "audience", "invalid_grant"),
         "Google STS rejected the Entra OIDC token (client ID / audience mismatch or invalid grant).",

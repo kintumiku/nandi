@@ -112,6 +112,9 @@ class TestArch1WorkforceOidc(unittest.TestCase):
         self.assertIn('"msal[broker]"', bundle_text)
         self.assertIn("[string]$EntraTenantId", installer_text)
         self.assertIn("[string]$EntraClientId", installer_text)
+        self.assertIn("[string]$NandiWifProvider", installer_text)
+        self.assertIn("NandiWifProviderName", installer_text)
+        self.assertIn("//iam.googleapis.com/$NandiWifProviderName", install_mod)
         self.assertIn('"msal[broker]"', installer_text)
         with open(os.path.join(REPO_ROOT, ".github", "workflows", "release.yml"), "r", encoding="utf-8") as f:
             release_yml = f.read()
@@ -324,6 +327,7 @@ class TestArch1WorkforceOidc(unittest.TestCase):
             ("Acquired Entra OIDC id_token is expired", "IDP_TOKEN_EXPIRED"),
             ("FileNotFoundError: oidc_id_token.txt", "IDP_TOKEN_MISSING"),
             ("disable_programmatic_signin is true", "STS_PROGRAMMATIC_SIGNIN_DISABLED"),
+            ("Invalid subject_token_type for specified provider. Allowed values: urn:ietf:params:oauth:token-type:saml2", "STS_SAML_PROVIDER_NOT_OIDC"),
             ("invalid_grant: wrong_audience", "STS_AUDIENCE_MISMATCH"),
             ("SSLCertVerificationError: CERTIFICATE_VERIFY_FAILED", "TLS_CERT_ERROR"),
             ("HTTPSConnectionPool: Read timed out", "NETWORK_TIMEOUT"),

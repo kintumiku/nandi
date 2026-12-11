@@ -175,7 +175,7 @@ function Install-ChannelCredentialArtifacts {
     $CredTemplate = @{
         universe_domain = "googleapis.com"
         type = "external_account"
-        audience = "//iam.googleapis.com/$WifProviderName"
+        audience = "//iam.googleapis.com/$NandiWifProviderName"
         subject_token_type = "urn:ietf:params:oauth:token-type:id_token"
         token_url = "https://sts.googleapis.com/v1/token"
         workforce_pool_user_project = $ProjectNumber

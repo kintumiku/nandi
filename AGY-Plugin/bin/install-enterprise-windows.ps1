@@ -2,6 +2,7 @@
 param(
     [string]$AuthMode = "",
     [string]$WifProvider = "",
+    [string]$NandiWifProvider = "",
     [string]$ProjectId = "",
     [string]$ProjectNumber = "",
     [string]$IdpTokenExecutable = "",
@@ -54,6 +55,7 @@ Additional required parameters by mode:
 Optional flags:
   -Location            Model Armor region (default: asia-south1)
   -TemplateId          Model Armor template ID (default: Nandi-compliance-template)
+  -NandiWifProvider    Optional OIDC Workforce Provider for Nandi token exchange (defaults to -WifProvider; use when -WifProvider is SAML)
   -CustomCaPemPath     Manual corporate Root CA PEM file (default: auto-export Windows Root store)
   -PythonPath          Explicit path to machine-wide 64-bit python.exe
   -TokenSessionMinutes     Workforce Pool --session-duration in minutes (15-720, default: 60; WorkloadX509 max: 60)
@@ -486,6 +488,17 @@ if (-not (Test-Path $SrcChannelModule -PathType Leaf)) {
 }
 . $SrcChannelModule
 $WifProviderName = $WifProvider -replace '^//iam\.googleapis\.com/', ''
+if (-not [string]::IsNullOrWhiteSpace($NandiWifProvider)) {
+    if ($AuthMode -ne "WorkforceOIDC") {
+        throw "-NandiWifProvider is only valid for -AuthMode WorkforceOIDC."
+    }
+    if ($NandiWifProvider.Trim() -notmatch $WifProviderRegex) {
+        throw "Invalid -NandiWifProvider '$NandiWifProvider' (expected: locations/<loc>/workforcePools/<pool>/providers/<provider>)."
+    }
+    $NandiWifProviderName = $NandiWifProvider.Trim() -replace '^//iam\.googleapis\.com/', ''
+} else {
+    $NandiWifProviderName = $WifProviderName
+}
 $TokenFileSetting = Test-ChannelParameters
 
 if ($SkipAdminSettings -and $DisableMarketplace) {
