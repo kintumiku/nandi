@@ -97,7 +97,13 @@ For zero-touch enterprise rollouts on Windows laptops without developer-side ins
    .\AGY-Plugin\bin\build-offline-bundle.ps1 -OutputDir .\nandi-mdm-bundle
    ```
 
-   - **Architecture 1 (`-AuthMode WorkforceOIDC`)**: Workforce Identity Federation via silent corporate SSO (`S-1-5-4` user-session refresh task via `sync-user-nandi.ps1` writing `%LOCALAPPDATA%\Nandi\cache\access_token`). Stages `get-idp-oidc-token.ps1` under `C:\ProgramData\Nandi\bin` by default; pass `-IdpTokenFile` or `-IdpTokenExecutable` when an existing company SSO agent provides tokens directly.
+   - **Architecture 1 (`-AuthMode WorkforceOIDC`)**: Workforce Identity Federation via silent corporate SSO (`S-1-5-4` user-session refresh task via `sync-user-nandi.ps1` writing `%LOCALAPPDATA%\Nandi\cache\access_token`). Requires an explicit token source:
+     - **Windows WAM (Recommended)**: pass `-EntraTenantId <TID> -EntraClientId <CID>` (uses bundled `get_entra_token.py` + `msal[broker]` with TPM-bound PRT and automatic `claims_challenge` cache-bypass retry on stale `id_token`s; keeps `Allow public client flows = No`).
+     - **Bring Your Own Auth / Pilot**: pass `-IdpTokenExecutable <CMD>` (space-free path outside `C:\ProgramData\Nandi` outputting AIP-4117 JSON) or `-IdpTokenFile <PATH>` (pilot static JWT file).
+     - **Split SAML Antigravity SSO + OIDC Nandi Pool**: pass `-NandiWifProvider <OIDC_PROVIDER>` to point `cred-config.template.json` at a dedicated OIDC Workforce Pool/provider while keeping `-WifProvider` pinned to your existing SAML provider in `admin_settings.json`.
+   - **Extended Workforce Pool Sessions & GA MDM Coexistence**:
+     - Pass `-TokenSessionMinutes` (15–720, default `60`) and `-RefreshIntervalMinutes` (5–360, default `25`; max `<= session/2` for `>60m`, capped at 60m/45m for `WorkloadX509`) to keep the Scheduled Task and `config.yaml`'s `token_file_max_age_seconds` in sync with your Workforce Pool `--session-duration`.
+     - `install-enterprise-windows.ps1` safely deep-merges existing Antigravity GA MDM `C:\ProgramData\Antigravity\admin_settings.json` settings (`proxy`, `agentControls`, `authControls`, stricter `pluginControls`), or pass `-SkipAdminSettings` to validate an Intune-managed `admin_settings.json` read-only without modifying it.
 
 2. **Corporate TLS Inspection Proxy Root CA**:
    - By default, `install-enterprise-windows.ps1` merges `Cert:\LocalMachine\Root` with `certifi` into `C:\ProgramData\Nandi\certs\combined-ca-bundle.pem` and sets `caCertPath`, `REQUESTS_CA_BUNDLE`, and `SSL_CERT_FILE`.
