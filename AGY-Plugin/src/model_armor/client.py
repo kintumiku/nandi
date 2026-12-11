@@ -27,6 +27,8 @@ except ImportError:
     google_auth_requests = None  # type: ignore[assignment]
 
 TOKEN_FILE_MAX_AGE_SECONDS = 3000
+TOKEN_FILE_MIN_AGE_SECONDS = 300
+TOKEN_FILE_MAX_CONFIGURABLE_AGE_SECONDS = 41400
 
 
 @dataclasses.dataclass
@@ -120,7 +122,7 @@ def load_model_armor_config(config_path: Optional[str] = None) -> Dict[str, str]
     section_match = _MODEL_ARMOR_SECTION_RE.search(cfg_text)
     section_text = section_match.group(1) if section_match else cfg_text
     parsed: Dict[str, str] = {}
-    for key in (*_CONFIG_FIELDS, "token_file"):
+    for key in (*_CONFIG_FIELDS, "token_file", "token_file_max_age_seconds"):
         match = re.search(rf'^[ \t]+{key}:[ \t]*["\']?([^"\'#\r\n]+)["\']?', section_text, re.MULTILINE)
         if match:
             val = match.group(1).strip()
@@ -147,6 +149,22 @@ def _resolve_default_token_file(cfg_values: Optional[Dict[str, str]] = None) -> 
         if os.path.exists(machine_cache):
             return machine_cache
     return os.path.expanduser("~/.config/gcloud/access_token")
+
+
+def _resolve_token_file_max_age_seconds(cfg_values: Optional[Dict[str, str]] = None) -> int:
+    """Resolves token file max age with precedence: env var > config.yaml > default (3000s)."""
+    raw_val = os.environ.get("MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS", "").strip()
+    if not raw_val and cfg_values:
+        raw_val = cfg_values.get("token_file_max_age_seconds", "").strip()
+    if not raw_val:
+        return TOKEN_FILE_MAX_AGE_SECONDS
+    try:
+        parsed = int(raw_val)
+    except ValueError:
+        return TOKEN_FILE_MAX_AGE_SECONDS
+    if parsed < TOKEN_FILE_MIN_AGE_SECONDS or parsed > TOKEN_FILE_MAX_CONFIGURABLE_AGE_SECONDS:
+        return TOKEN_FILE_MAX_AGE_SECONDS
+    return parsed
 
 
 def _read_fresh_token_file(
@@ -188,6 +206,7 @@ class ModelArmorClient:
         self.template_id = _resolve_config_field("template_id", template_id, cfg_values)
         self.endpoint = endpoint or os.environ.get("MODEL_ARMOR_ENDPOINT")
         self.token_file: Optional[str] = cfg_values.get("token_file")
+        self.token_file_max_age_seconds: int = _resolve_token_file_max_age_seconds(cfg_values)
         self.timeout_seconds = timeout_seconds
         self.retry_attempts = retry_attempts
         self._last_inprocess_auth_error: Optional[Dict[str, Any]] = None
@@ -213,7 +232,10 @@ class ModelArmorClient:
         # 2. Check cached token file (only if fresh: < TOKEN_FILE_MAX_AGE_SECONDS)
         if not skip_token_file:
             token_file = _resolve_default_token_file({"token_file": self.token_file} if self.token_file else None)
-            file_token = _read_fresh_token_file(token_file)
+            file_token = _read_fresh_token_file(
+                token_file,
+                max_age_seconds=self.token_file_max_age_seconds,
+            )
             if file_token:
                 ModelArmorClient._cached_token = file_token
                 ModelArmorClient._auth_attempted = True

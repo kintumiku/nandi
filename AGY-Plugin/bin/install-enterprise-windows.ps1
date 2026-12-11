@@ -20,7 +20,9 @@ param(
     [string]$MachineCertPath = "",
     [string]$MachineKeyPath = "",
     [string]$PythonPath = "",
-    [ValidateRange(5, 45)]
+    [ValidateRange(15, 720)]
+    [int]$TokenSessionMinutes = 60,
+    [ValidateRange(5, 360)]
     [int]$RefreshIntervalMinutes = 25,
     [switch]$EnableGranularGeminiAcls,
     [switch]$DisableMarketplace,
@@ -54,7 +56,8 @@ Optional flags:
   -TemplateId          Model Armor template ID (default: Nandi-compliance-template)
   -CustomCaPemPath     Manual corporate Root CA PEM file (default: auto-export Windows Root store)
   -PythonPath          Explicit path to machine-wide 64-bit python.exe
-  -RefreshIntervalMinutes  Background token refresh interval in minutes (5-45, default: 25)
+  -TokenSessionMinutes     Workforce Pool --session-duration in minutes (15-720, default: 60; WorkloadX509 max: 60)
+  -RefreshIntervalMinutes  Background token refresh interval in minutes (default: 25; max 45 for 60m pools, <= session/2 for >60m)
   -EnableGranularGeminiAcls   Lock %USERPROFILE%\.gemini\config\hooks.json read-only
   -DisableMarketplace  Disable Antigravity Plugins and Marketplace (enabled by default)
   -SkipAdminSettings   Do not create or modify C:\ProgramData\Antigravity\admin_settings.json (validate read-only)
@@ -556,6 +559,18 @@ Write-Host "  Using $PythonInfo at $PythonExe"
 if ($SkipAdminSettings -and $DisableMarketplace) {
     throw "Cannot combine -SkipAdminSettings with -DisableMarketplace because -DisableMarketplace only modifies admin_settings.json."
 }
+if (($AuthMode -eq "WorkloadX509") -and (($TokenSessionMinutes -gt 60) -or ($RefreshIntervalMinutes -gt 45))) {
+    throw "Invalid refresh/session timing for WorkloadX509: Google STS X.509 mTLS tokens are capped at 60 minutes (max -TokenSessionMinutes 60, max -RefreshIntervalMinutes 45)."
+}
+$MaxSafeRefresh = if ($TokenSessionMinutes -le 60) {
+    [math]::Max(5, $TokenSessionMinutes - 15)
+} else {
+    [int][math]::Floor($TokenSessionMinutes / 2)
+}
+if ($RefreshIntervalMinutes -gt $MaxSafeRefresh) {
+    throw "Invalid -RefreshIntervalMinutes ($RefreshIntervalMinutes) for -TokenSessionMinutes ($TokenSessionMinutes): must be <= $MaxSafeRefresh minutes to preserve retry margin before expiry."
+}
+$TokenFileMaxAgeSeconds = [math]::Max(300, ($TokenSessionMinutes - 10) * 60)
 
 # Stage 2: Anti-squatting directories, plugin staging, and offline .venv.
 Write-Host "[Stage 2/6] Staging Nandi plugin and building offline Python .venv..."
@@ -716,6 +731,7 @@ $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "project_id" -Value $Pro
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "location" -Value $Location
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "template_id" -Value $TemplateId
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "token_file" -Value $TokenFileSetting
+$CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "token_file_max_age_seconds" -Value ([string]$TokenFileMaxAgeSeconds)
 Write-Utf8NoBom -Path $ConfigYamlPath -Content $CfgText
 
 # Stage 5: Seed hooks.golden.json and existing user profiles.

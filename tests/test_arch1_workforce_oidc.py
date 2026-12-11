@@ -394,9 +394,14 @@ class TestArch1WorkforceOidc(unittest.TestCase):
         )
         with open(installer_path, "r", encoding="utf-8") as fh:
             content = fh.read()
-        self.assertIn("[ValidateRange(5, 45)]", content)
+        self.assertIn("[ValidateRange(15, 720)]", content)
+        self.assertIn("[int]$TokenSessionMinutes = 60", content)
+        self.assertIn("[ValidateRange(5, 360)]", content)
         self.assertIn("[int]$RefreshIntervalMinutes = 25", content)
-        self.assertIn("-RefreshIntervalMinutes  Background token refresh interval in minutes (5-45, default: 25)", content)
+        self.assertIn("-TokenSessionMinutes     Workforce Pool --session-duration in minutes", content)
+        self.assertIn("-RefreshIntervalMinutes  Background token refresh interval in minutes", content)
+        self.assertIn("Invalid refresh/session timing for WorkloadX509", content)
+        self.assertIn('Set-YamlQuotedScalar -YamlText $CfgText -Key "token_file_max_age_seconds"', content)
         self.assertIn("-RepetitionInterval (New-TimeSpan -Minutes $RefreshIntervalMinutes)", content)
 
 

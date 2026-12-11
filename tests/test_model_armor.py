@@ -439,6 +439,42 @@ class TestModelArmor(unittest.TestCase):
             mock_write.assert_called_once_with("/etc/ssl/certifi.pem\n")
             self.assertEqual(refresh_adc_token.main(["refresh_adc_token.py"]), 2)
 
+    def test_configurable_token_file_max_age_seconds(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tok_path = os.path.join(tmp_dir, "access_token")
+            with open(tok_path, "w", encoding="utf-8") as fh:
+                fh.write("six-hour-pool-token")
+            two_hours_ago = time.time() - 7200
+            os.utime(tok_path, (two_hours_ago, two_hours_ago))
+
+            cfg_path = os.path.join(tmp_dir, "config.yaml")
+            with open(cfg_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "model_armor:\n"
+                    f'  token_file: "{tok_path}"\n'
+                    '  token_file_max_age_seconds: "21000"\n'
+                )
+
+            ModelArmorClient._cached_token = None
+            ModelArmorClient._auth_attempted = False
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS", None)
+                os.environ.pop("GOOGLE_OAUTH_ACCESS_TOKEN", None)
+                os.environ.pop("GCP_ACCESS_TOKEN", None)
+                os.environ.pop("GCP_ACCESS_TOKEN_FILE", None)
+                os.environ.pop("MODEL_ARMOR_NO_AUTH", None)
+                client = ModelArmorClient(config_path=cfg_path)
+                self.assertEqual(client.token_file_max_age_seconds, 21000)
+                self.assertEqual(client._get_auth_token(), "six-hour-pool-token")
+
+            # Env var overrides config.yaml; invalid/out-of-range falls back to default 3000s
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "18000"}, clear=False):
+                self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 18000)
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "999999"}, clear=False):
+                self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 3000)
+            with patch.dict(os.environ, {"MODEL_ARMOR_TOKEN_MAX_AGE_SECONDS": "not-a-number"}, clear=False):
+                self.assertEqual(ModelArmorClient(config_path=cfg_path).token_file_max_age_seconds, 3000)
+
 
 if __name__ == "__main__":
     unittest.main()
