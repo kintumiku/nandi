@@ -107,11 +107,18 @@ function Register-ChannelScheduledTask {
         & $RefreshScript @InitialRefreshArgs
     } else {
         $SyncScript = Join-Path $DestPlugin "bin\sync-user-nandi.ps1"
+        $SilentLauncher = Join-Path $DestPlugin "bin\run_sync_silent.pyw"
+        $VenvPythonW = Join-Path $VenvDir "Scripts\pythonw.exe"
         $ArgParts = @("-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", "`"$SyncScript`"", "-AuthMode", "WorkloadX509User", "-WorkloadAudience", "`"$script:WorkloadAudienceNormalized`"")
         if ($CertThumbprint) {
             $ArgParts += @("-CertThumbprint", "`"$CertThumbprint`"")
         }
-        $Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument ($ArgParts -join " ")
+        $PsArgs = ($ArgParts -join " ")
+        if ((Test-Path -LiteralPath $VenvPythonW -PathType Leaf) -and (Test-Path -LiteralPath $SilentLauncher -PathType Leaf)) {
+            $Action = New-ScheduledTaskAction -Execute $VenvPythonW -Argument "`"$SilentLauncher`" powershell.exe $PsArgs"
+        } else {
+            $Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $PsArgs
+        }
         $LogonTrigger = New-ScheduledTaskTrigger -AtLogOn
         $Principal = New-ScheduledTaskPrincipal -GroupId "S-1-5-4" -RunLevel Limited
         Register-ScheduledTask -TaskName "Nandi-User-mTLS-Sync" -Action $Action -Trigger @($LogonTrigger, $RepeatTrigger) -Principal $Principal -Settings $TaskSettings -Force | Out-Null

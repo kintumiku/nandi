@@ -305,6 +305,15 @@ class ModelArmorClient:
             if os.name == "nt"
             else (shutil.which("gcloud") or "gcloud")
         )
+        run_kwargs: Dict[str, Any] = {}
+        if os.name == "nt":
+            run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            startupinfo_cls = getattr(subprocess, "STARTUPINFO", None)
+            if startupinfo_cls is not None:
+                startupinfo = startupinfo_cls()
+                startupinfo.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 0)
+                startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
+                run_kwargs["startupinfo"] = startupinfo
         for cmd in ([gcloud_bin, "auth", "print-access-token"], [gcloud_bin, "auth", "application-default", "print-access-token"]):
             try:
                 res = subprocess.run(
@@ -313,6 +322,7 @@ class ModelArmorClient:
                     text=True,
                     timeout=4.0,
                     check=False,
+                    **run_kwargs,
                 )
                 if res.returncode == 0 and res.stdout.strip():
                     ModelArmorClient._cached_token = res.stdout.strip()

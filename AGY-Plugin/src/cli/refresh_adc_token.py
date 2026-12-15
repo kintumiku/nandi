@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+import contextlib
 import functools
 import os
+import subprocess
 import sys
+from typing import Any
 
 _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _PLUGIN_ROOT not in sys.path:
@@ -27,6 +30,36 @@ except ImportError:
     google_auth_requests = None  # type: ignore[assignment]
 
 DEFAULT_REFRESH_TIMEOUT_SECONDS = 15.0
+_CREATE_NO_WINDOW = 0x08000000
+
+
+@contextlib.contextmanager
+def _windows_silent_popen() -> Iterator[None]:
+    """Ensures google-auth pluggable executable calls never flash a console on Windows."""
+    if os.name != "nt":
+        yield
+        return
+
+    orig_init = subprocess.Popen.__init__
+    create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", _CREATE_NO_WINDOW)
+    startupinfo_cls = getattr(subprocess, "STARTUPINFO", None)
+    startf_use = getattr(subprocess, "STARTF_USESHOWWINDOW", 0)
+    sw_hide = getattr(subprocess, "SW_HIDE", 0)
+
+    def _silent_init(self: Any, *args: Any, **kwargs: Any) -> Any:
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | create_no_window
+        if startupinfo_cls is not None:
+            startupinfo = kwargs.get("startupinfo") or startupinfo_cls()
+            startupinfo.dwFlags |= startf_use
+            startupinfo.wShowWindow = sw_hide
+            kwargs["startupinfo"] = startupinfo
+        return orig_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _silent_init  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        subprocess.Popen.__init__ = orig_init  # type: ignore[method-assign]
 
 
 def print_certifi_path() -> int:
@@ -49,9 +82,10 @@ def refresh_token_to_file(
             raise RuntimeError("google-auth and requests are required to refresh ADC credentials")
 
         os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_config_path
-        creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        bounded_request = functools.partial(google_auth_requests.Request(), timeout=timeout_seconds)
-        creds.refresh(bounded_request)
+        with _windows_silent_popen():
+            creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+            bounded_request = functools.partial(google_auth_requests.Request(), timeout=timeout_seconds)
+            creds.refresh(bounded_request)
         token_val = (creds.token or "").strip()
         if not token_val:
             raise RuntimeError("google-auth returned an empty access token")
