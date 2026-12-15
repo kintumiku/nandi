@@ -6,6 +6,34 @@
   <title>Antigravity &amp; Nandi Security Gateway — Interactive Call Presenter</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
+    :root {
+      --background: #F8FAFC;
+      --card: #FFFFFF;
+      --border: #CBD5E1;
+      --card-border: #E2E8F0;
+      --foreground: #0F172A;
+      --muted-foreground: #475569;
+      --code-foreground: #1E293B;
+      --primary: #1A73E8;
+      --primary-foreground: #FFFFFF;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0F172A;
+        --card: #1E293B;
+        --border: #334155;
+        --card-border: #334155;
+        --foreground: #F8FAFC;
+        --muted-foreground: #94A3B8;
+        --code-foreground: #E2E8F0;
+        --primary: #60A5FA;
+        --primary-foreground: #0F172A;
+      }
+    }
+    body {
+      background: var(--background);
+      color: var(--foreground);
+    }
     .node-group { cursor: pointer; transition: filter 150ms ease; }
     .node-group:hover rect.node-box,
     .node-group:hover polygon.node-box { stroke-width: 2.3; }
