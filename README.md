@@ -333,7 +333,7 @@ Executes all 40 test suites covering Verhoeff D5, Luhn, Mod-36, Model Armor REP 
 <details>
 <summary><strong>Enterprise Windows MDM Rollout (Intune / SCCM)</strong></summary>
 
-For zero-touch Windows fleet deployment without developer-side setup, `AGY-Plugin/bin/` provides `build-offline-bundle.ps1`, `install-enterprise-windows.ps1`, and `sync-user-nandi.ps1` packaged into the dedicated `nandi-enterprise-mdm-windows` release archive. See [Operator & Developer User Guide](docs/USER_GUIDE.md#5-enterprise-windows-mdm-rollout-intune--sccm) for supported credential channels and usage.
+For zero-touch Windows fleet deployment without developer-side setup, `AGY-Plugin/bin/` provides `build-offline-bundle.ps1`, `install-enterprise-windows.ps1`, `sync-user-nandi.ps1`, the windowless task launcher `run_sync_silent.pyw` (logging latest sync output to `%LOCALAPPDATA%\Nandi\logs\sync-last.log`), and Intune remediation scripts (`intune-detect-silent-sync.ps1` / `intune-remediate-silent-sync.ps1`) packaged into the dedicated `nandi-enterprise-mdm-windows` release archive. See [Operator & Developer User Guide](docs/USER_GUIDE.md#5-enterprise-windows-mdm-rollout-intune--sccm) for supported credential channels and usage.
 
 </details>
 
