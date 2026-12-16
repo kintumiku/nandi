@@ -115,7 +115,7 @@ function Register-ChannelScheduledTask {
         }
         $PsArgs = ($ArgParts -join " ")
         if ((Test-Path -LiteralPath $VenvPythonW -PathType Leaf) -and (Test-Path -LiteralPath $SilentLauncher -PathType Leaf)) {
-            $Action = New-ScheduledTaskAction -Execute $VenvPythonW -Argument "`"$SilentLauncher`" powershell.exe $PsArgs"
+            $Action = New-ScheduledTaskAction -Execute $VenvPythonW -Argument "-E `"$SilentLauncher`" powershell.exe $PsArgs"
         } else {
             $Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $PsArgs
         }

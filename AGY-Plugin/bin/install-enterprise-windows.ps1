@@ -34,6 +34,17 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Isolate Nandi's installer and .venv from inherited corporate PYTHONHOME / PYTHONPATH
+# variables (which otherwise cause CPython to fail with "Could not find platform
+# independent libraries <prefix>" or import ABI mismatches).
+foreach ($PyEnvVar in @("PYTHONHOME", "PYTHONPATH")) {
+    $PyEnvVal = [Environment]::GetEnvironmentVariable($PyEnvVar)
+    if (-not [string]::IsNullOrWhiteSpace($PyEnvVal)) {
+        Write-Host "  [Note] Ignoring inherited $PyEnvVar='$PyEnvVal' during Nandi setup to keep .venv isolated."
+        Remove-Item -Path "Env:\$PyEnvVar" -ErrorAction SilentlyContinue
+    }
+}
+
 function Show-Usage {
     Write-Host @"
 Usage: .\install-enterprise-windows.ps1 -AuthMode <WorkforceOIDC|WorkloadX509> -WifProvider <PROVIDER> -ProjectId <PROJECT_ID> [OPTIONS]
@@ -386,9 +397,23 @@ function Test-SystemPythonX64 {
     if ($ExePath -match '^[A-Za-z]:\\Users\\') {
         return @{ Ok = $false; Reason = "rejected per-user path (C:\Users\...); machine-wide install required" }
     }
-    $ProbeOut = @(& $ExePath -c "import struct, sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))" 2>$null)
-    if (($LASTEXITCODE -ne 0) -or ($ProbeOut.Count -eq 0)) {
-        return @{ Ok = $false; Reason = "failed to execute python probe (exit $LASTEXITCODE)" }
+    $PrevEAP = $ErrorActionPreference
+    $ProbeOut = @()
+    $ProbeExit = 1
+    try {
+        # In Windows PowerShell 5.1, redirecting stderr (2>$null) under $ErrorActionPreference="Stop"
+        # turns any native stderr line (e.g. a broken candidate's "Could not find platform independent
+        # libraries <prefix>") into a terminating NativeCommandError before $LASTEXITCODE is checked.
+        $ErrorActionPreference = "Continue"
+        $ProbeOut = @(& $ExePath -E -c "import struct, sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))" 2>$null)
+        $ProbeExit = $LASTEXITCODE
+    } catch {
+        return @{ Ok = $false; Reason = "failed to execute python probe ($($_.Exception.Message))" }
+    } finally {
+        $ErrorActionPreference = $PrevEAP
+    }
+    if (($ProbeExit -ne 0) -or ($ProbeOut.Count -eq 0)) {
+        return @{ Ok = $false; Reason = "failed to execute python probe (exit $ProbeExit)" }
     }
     $Parts = ([string]$ProbeOut[0]).Trim().Split('|')
     if ($Parts.Count -ne 2) {
@@ -605,7 +630,7 @@ Copy-Item -Path $SrcPlugin -Destination $DestPlugin -Recurse -Force
 
 $VenvDir = Join-Path $DestPlugin ".venv"
 $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
-& $PythonExe -m venv --clear $VenvDir
+& $PythonExe -E -m venv --clear $VenvDir
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to create Python venv at $VenvDir"
 }
@@ -625,7 +650,7 @@ if ($NeedEntraWam -and (-not $HasMsalWheels)) {
 if ($NeedEntraWam -or $HasMsalWheels) {
     $PipPackages.Add("msal[broker]")
 }
-& $VenvPython -m pip install --no-index --find-links $WheelsDir @($PipPackages.ToArray())
+& $VenvPython -E -m pip install --no-index --find-links $WheelsDir @($PipPackages.ToArray())
 if ($LASTEXITCODE -ne 0) {
     $WheelNames = @(Get-ChildItem -Path $WheelsDir -Filter "*.whl" -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ", "
     throw "Offline pip install failed (exit $LASTEXITCODE) using $PythonInfo ($PythonExe) against wheels in ${WheelsDir}: [$WheelNames]. Ensure the bundle was built with 'build-offline-bundle.ps1 -PythonVersion <XY>' matching this Python version."
@@ -649,7 +674,7 @@ $ExtraCaPem = if ($CustomCaPemPath) {
 }
 
 # Avoid piping native python.exe into Select-Object -First 1, which kills python.exe in PS 5.1.
-$CertifiLines = @(& $VenvPython $RefreshCliPath --print-certifi)
+$CertifiLines = @(& $VenvPython -E $RefreshCliPath --print-certifi)
 $CertifiExit = $LASTEXITCODE
 $CertifiPath = if ($CertifiLines.Count -gt 0) { ([string]$CertifiLines[0]).Trim() } else { "" }
 if (($CertifiExit -ne 0) -or [string]::IsNullOrWhiteSpace($CertifiPath) -or (-not (Test-Path $CertifiPath -PathType Leaf))) {
@@ -755,7 +780,7 @@ $HookScriptPath = if ($GuardProfile -eq "fsi-unified-guard") {
     Join-Path $DestPlugin "src\hooks\model_armor_hook.py"
 }
 $HookTimeoutSeconds = if ($GuardProfile -eq "fsi-unified-guard") { 35 } else { 30 }
-$HookCmdPrefix = "`"$VenvPython`" `"$HookScriptPath`""
+$HookCmdPrefix = "`"$VenvPython`" -E `"$HookScriptPath`""
 $GoldenHooksObj = @{
     $GuardProfile = @{
         enabled = $true

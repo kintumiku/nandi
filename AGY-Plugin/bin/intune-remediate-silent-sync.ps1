@@ -91,7 +91,7 @@ foreach ($TaskName in @("Nandi-User-WIF-Sync", "Nandi-User-mTLS-Sync")) {
     } else {
         $OrigExec
     }
-    $NewArgs = "`"$LauncherPath`" $Exec $OrigArgs"
+    $NewArgs = "-E `"$LauncherPath`" $Exec $OrigArgs"
     $Task.Actions = @(New-ScheduledTaskAction -Execute $PythonW -Argument $NewArgs)
     $Task | Set-ScheduledTask | Out-Null
     Write-Output "Remediated $TaskName (silent pythonw.exe + run_sync_silent.pyw; non-admin preserved)."

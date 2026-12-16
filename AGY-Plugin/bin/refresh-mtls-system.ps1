@@ -60,7 +60,7 @@ foreach ($ReqFile in @($VenvPython, $RefreshCliPath)) {
         throw "Required SYSTEM mTLS refresh dependency missing: $ReqFile"
     }
 }
-& $VenvPython $RefreshCliPath $CredConfigPath $TokenFile "15"
+& $VenvPython -E $RefreshCliPath $CredConfigPath $TokenFile "15"
 if ($LASTEXITCODE -ne 0) {
     throw "SYSTEM mTLS token refresh failed with exit code $LASTEXITCODE"
 }

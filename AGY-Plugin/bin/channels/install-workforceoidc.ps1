@@ -148,7 +148,7 @@ function Install-ChannelCredentialArtifacts {
             throw "Required Entra WAM helper missing at $EntraPyPath"
         }
         $EntraCmdPath = Join-Path $HelperBinDir "get-entra-token.cmd"
-        $EntraCmdBody = "@echo off`r`n`"$VenvPython`" `"$EntraPyPath`" --tenant-id `"$($EntraTenantId.Trim())`" --client-id `"$($EntraClientId.Trim())`" %*`r`n"
+        $EntraCmdBody = "@echo off`r`n`"$VenvPython`" -E `"$EntraPyPath`" --tenant-id `"$($EntraTenantId.Trim())`" --client-id `"$($EntraClientId.Trim())`" %*`r`n"
         Write-Utf8NoBom -Path $EntraCmdPath -Content $EntraCmdBody
         @{
             executable = @{
@@ -193,7 +193,7 @@ function Register-ChannelScheduledTask {
     $VenvPythonW = Join-Path $VenvDir "Scripts\pythonw.exe"
     $PsArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$SyncScript`" -AuthMode WorkforceOIDC"
     if ((Test-Path -LiteralPath $VenvPythonW -PathType Leaf) -and (Test-Path -LiteralPath $SilentLauncher -PathType Leaf)) {
-        $Action = New-ScheduledTaskAction -Execute $VenvPythonW -Argument "`"$SilentLauncher`" powershell.exe $PsArgs"
+        $Action = New-ScheduledTaskAction -Execute $VenvPythonW -Argument "-E `"$SilentLauncher`" powershell.exe $PsArgs"
     } else {
         $Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $PsArgs
     }
