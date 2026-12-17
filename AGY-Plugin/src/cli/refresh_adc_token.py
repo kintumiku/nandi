@@ -29,8 +29,21 @@ except ImportError:
     google_auth = None  # type: ignore[assignment]
     google_auth_requests = None  # type: ignore[assignment]
 
-DEFAULT_REFRESH_TIMEOUT_SECONDS = 15.0
+DEFAULT_REFRESH_TIMEOUT_SECONDS = 35.0
 _CREATE_NO_WINDOW = 0x08000000
+
+
+def _ensure_windows_ca_bundle_env() -> None:
+    """Sets REQUESTS_CA_BUNDLE/SSL_CERT_FILE to Nandi's ProgramData CA bundle if unset on Windows."""
+    if os.name != "nt":
+        return
+    if os.environ.get("REQUESTS_CA_BUNDLE", "").strip() or os.environ.get("SSL_CERT_FILE", "").strip():
+        return
+    program_data = os.environ.get("ProgramData", r"C:\ProgramData").strip() or r"C:\ProgramData"
+    default_bundle = os.path.join(program_data, "Nandi", "certs", "combined-ca-bundle.pem")
+    if os.path.isfile(default_bundle):
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", default_bundle)
+        os.environ.setdefault("SSL_CERT_FILE", default_bundle)
 
 
 @contextlib.contextmanager
@@ -81,6 +94,7 @@ def refresh_token_to_file(
         if google_auth is None or google_auth_requests is None:
             raise RuntimeError("google-auth and requests are required to refresh ADC credentials")
 
+        _ensure_windows_ca_bundle_env()
         os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_config_path
         with _windows_silent_popen():
             creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])

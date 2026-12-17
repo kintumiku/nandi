@@ -26,8 +26,8 @@ def _record_refresh_timeout(captured_timeouts, req_callable):
     captured_timeouts.append(req_callable.keywords.get("timeout"))
 
 
-def _urlopen_capture_clean(captured_payloads, req, timeout=5.0):
-    del timeout  # Unused.
+def _urlopen_capture_clean(captured_payloads, req, timeout=5.0, **kwargs):
+    del timeout, kwargs  # Unused.
     captured_payloads.append(json.loads(req.data.decode("utf-8")))
     mock_response = MagicMock()
     mock_response.status = 200
@@ -42,8 +42,8 @@ def _urlopen_capture_clean(captured_payloads, req, timeout=5.0):
     return mock_response
 
 
-def _urlopen_401_then_ok(captured_auth_headers, req, timeout=5.0):
-    del timeout  # Unused.
+def _urlopen_401_then_ok(captured_auth_headers, req, timeout=5.0, **kwargs):
+    del timeout, kwargs  # Unused.
     captured_auth_headers.append(req.get_header("Authorization"))
     if len(captured_auth_headers) == 1:
         raise urllib.error.HTTPError(

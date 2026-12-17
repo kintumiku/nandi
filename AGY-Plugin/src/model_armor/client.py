@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -30,6 +31,40 @@ TOKEN_FILE_MAX_AGE_SECONDS = 3000
 TOKEN_FILE_MIN_AGE_SECONDS = 300
 # Matches installer max: (720 min GCP Workforce Pool max - 10 min margin) * 60 = 42600s.
 TOKEN_FILE_MAX_CONFIGURABLE_AGE_SECONDS = 42600
+MAX_AUTH_FALLBACK_BUDGET_SECONDS = 8.0
+
+
+def _ensure_windows_ca_bundle_env() -> Optional[str]:
+    """Populates REQUESTS_CA_BUNDLE/SSL_CERT_FILE from Nandi's ProgramData bundle if unset."""
+    existing = (
+        os.environ.get("REQUESTS_CA_BUNDLE", "").strip()
+        or os.environ.get("SSL_CERT_FILE", "").strip()
+    )
+    if existing:
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", existing)
+        os.environ.setdefault("SSL_CERT_FILE", existing)
+        return existing
+    if os.name != "nt":
+        return None
+    program_data = os.environ.get("ProgramData", r"C:\ProgramData").strip() or r"C:\ProgramData"
+    default_bundle = os.path.join(program_data, "Nandi", "certs", "combined-ca-bundle.pem")
+    if os.path.isfile(default_bundle):
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", default_bundle)
+        os.environ.setdefault("SSL_CERT_FILE", default_bundle)
+        return default_bundle
+    return None
+
+
+def _urlopen_with_windows_ca(req: urllib.request.Request, timeout: float):
+    """Opens a URL request, explicitly loading the Windows CA bundle when present."""
+    ca_bundle = _ensure_windows_ca_bundle_env()
+    if os.name == "nt" and ca_bundle and os.path.isfile(ca_bundle):
+        return urllib.request.urlopen(
+            req,
+            timeout=timeout,
+            context=ssl.create_default_context(cafile=ca_bundle),
+        )
+    return urllib.request.urlopen(req, timeout=timeout)
 
 
 @dataclasses.dataclass
@@ -223,6 +258,8 @@ class ModelArmorClient:
         elif ModelArmorClient._auth_attempted:
             return ModelArmorClient._cached_token
 
+        _ensure_windows_ca_bundle_env()
+
         # 1. Check environment variable first
         token = os.environ.get("GOOGLE_OAUTH_ACCESS_TOKEN") or os.environ.get("GCP_ACCESS_TOKEN")
         if token and token.strip():
@@ -231,6 +268,7 @@ class ModelArmorClient:
             return ModelArmorClient._cached_token
 
         # 2. Check cached token file (only if fresh: < TOKEN_FILE_MAX_AGE_SECONDS)
+        has_enterprise_token_file = bool(self.token_file and self.token_file.strip())
         if not skip_token_file:
             token_file = _resolve_default_token_file({"token_file": self.token_file} if self.token_file else None)
             file_token = _read_fresh_token_file(
@@ -241,19 +279,36 @@ class ModelArmorClient:
                 ModelArmorClient._cached_token = file_token
                 ModelArmorClient._auth_attempted = True
                 return ModelArmorClient._cached_token
+        if has_enterprise_token_file:
+            # Enterprise MDM mode: background Scheduled Task owns token refresh and writes
+            # last_auth_error.json on failure. Fail closed immediately (including on HTTP 401
+            # retry where skip_token_file=True) instead of burning 30s+ on ADC/GCE metadata/
+            # gcloud fallbacks and hitting the 30s hook timeout.
+            ModelArmorClient._auth_attempted = True
+            return None
+
+        auth_deadline = time.monotonic() + min(max(self.timeout_seconds, 1.0), MAX_AUTH_FALLBACK_BUDGET_SECONDS)
 
         # 3. Try in-process google.auth Application Default Credentials (bounded timeout <= 8.0s)
         if google_auth is not None and google_auth_requests is not None:
-            try:
-                creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-                auth_req = functools.partial(google_auth_requests.Request(), timeout=min(self.timeout_seconds, 8.0))
-                creds.refresh(auth_req)
-                if creds.token:
-                    ModelArmorClient._cached_token = creds.token
-                    ModelArmorClient._auth_attempted = True
-                    return ModelArmorClient._cached_token
-            except Exception as exc:
-                self._last_inprocess_auth_error = classify_auth_exception(str(exc))
+            remaining = auth_deadline - time.monotonic()
+            if remaining > 0.2:
+                try:
+                    creds, _ = google_auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+                    auth_req = functools.partial(
+                        google_auth_requests.Request(),
+                        timeout=min(self.timeout_seconds, remaining),
+                    )
+                    creds.refresh(auth_req)
+                    if creds.token:
+                        ModelArmorClient._cached_token = creds.token
+                        ModelArmorClient._auth_attempted = True
+                        return ModelArmorClient._cached_token
+                except Exception as exc:
+                    self._last_inprocess_auth_error = classify_auth_exception(str(exc))
+                    if self._last_inprocess_auth_error.get("code") == "TLS_CERT_ERROR":
+                        ModelArmorClient._auth_attempted = True
+                        return None
 
         # 3b. Dependency-free stdlib ADC refresh (works in clean .venv without requests and uses Windows OS cert store for Zscaler)
         adc_candidates = []
@@ -266,6 +321,9 @@ class ModelArmorClient:
         adc_candidates.append(os.path.expanduser("~/.config/gcloud/application_default_credentials.json"))
 
         for adc_path in adc_candidates:
+            remaining = auth_deadline - time.monotonic()
+            if remaining <= 0.2:
+                break
             if adc_path and os.path.exists(adc_path):
                 try:
                     with open(adc_path, "r", encoding="utf-8") as f:
@@ -289,7 +347,7 @@ class ModelArmorClient:
                             headers={"Content-Type": "application/x-www-form-urlencoded"},
                             method="POST",
                         )
-                        with urllib.request.urlopen(req, timeout=4.0) as resp:
+                        with _urlopen_with_windows_ca(req, timeout=min(4.0, remaining)) as resp:
                             tok_resp = json.loads(resp.read().decode("utf-8"))
                             access_tok = tok_resp.get("access_token", "").strip()
                             if access_tok:
@@ -299,7 +357,7 @@ class ModelArmorClient:
                 except Exception:
                     pass
 
-        # 4. Fallback to gcloud CLI with 4.0s timeout (resolve gcloud.cmd on Windows so CreateProcess succeeds)
+        # 4. Fallback to gcloud CLI with bounded timeout (resolve gcloud.cmd on Windows so CreateProcess succeeds)
         gcloud_bin = (
             (shutil.which("gcloud.cmd") or shutil.which("gcloud") or "gcloud.cmd")
             if os.name == "nt"
@@ -315,12 +373,15 @@ class ModelArmorClient:
                 startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
                 run_kwargs["startupinfo"] = startupinfo
         for cmd in ([gcloud_bin, "auth", "print-access-token"], [gcloud_bin, "auth", "application-default", "print-access-token"]):
+            remaining = auth_deadline - time.monotonic()
+            if remaining <= 0.2:
+                break
             try:
                 res = subprocess.run(
                     cmd,
                     capture_output=True,
                     text=True,
-                    timeout=4.0,
+                    timeout=min(4.0, remaining),
                     check=False,
                     **run_kwargs,
                 )
@@ -403,7 +464,7 @@ class ModelArmorClient:
         while attempt <= self.retry_attempts:
             try:
                 http_req = urllib.request.Request(url, data=payload_bytes, headers=headers, method="POST")
-                with urllib.request.urlopen(http_req, timeout=self.timeout_seconds) as resp:
+                with _urlopen_with_windows_ca(http_req, timeout=self.timeout_seconds) as resp:
                     resp_body = resp.read().decode("utf-8")
                     data = json.loads(resp_body)
                     elapsed_ms = (time.perf_counter() - start_time) * 1000.0
@@ -507,7 +568,7 @@ class ModelArmorClient:
         for attempt in range(self.retry_attempts + 1):
             try:
                 http_req = urllib.request.Request(url, headers=headers, method="GET")
-                with urllib.request.urlopen(http_req, timeout=self.timeout_seconds) as resp:
+                with _urlopen_with_windows_ca(http_req, timeout=self.timeout_seconds) as resp:
                     resp_body = resp.read().decode("utf-8")
                     data = json.loads(resp_body)
                     return {
@@ -584,7 +645,7 @@ class ModelArmorClient:
         for attempt in range(self.retry_attempts + 1):
             try:
                 http_req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
-                with urllib.request.urlopen(http_req, timeout=self.timeout_seconds) as resp:
+                with _urlopen_with_windows_ca(http_req, timeout=self.timeout_seconds) as resp:
                     resp_body = resp.read().decode("utf-8")
                     data = json.loads(resp_body)
                     granted = data.get("permissions", [])

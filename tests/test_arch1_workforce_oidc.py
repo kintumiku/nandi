@@ -76,8 +76,8 @@ class TestArch1WorkforceOidc(unittest.TestCase):
         self.assertIn("[System.IO.File]::Replace($TmpPath, $TargetPath, $null)", idp_text)
 
         self.assertIn(r"$ProjectNumber -notmatch '^\d+$'", install_mod)
-        self.assertIn("timeout_millis = 10000", install_mod)
-        self.assertNotIn("timeout_millis = 30000", install_mod)
+        self.assertIn("timeout_millis = 30000", install_mod)
+        self.assertNotIn("timeout_millis = 10000", install_mod)
         self.assertIn("GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES", install_mod)
         self.assertIn("S-1-5-4", install_mod)
         self.assertIn("Nandi-User-WIF-Sync", install_mod)

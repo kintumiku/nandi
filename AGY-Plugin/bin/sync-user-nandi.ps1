@@ -96,7 +96,7 @@ function Invoke-PythonTokenRefresh {
             throw "Required token refresh dependency not found: $ReqFile"
         }
     }
-    & $PythonExe -E $RefreshCliPath $CredConfigPath $TargetTokenPath "15"
+    & $PythonExe -E $RefreshCliPath $CredConfigPath $TargetTokenPath "35"
     if ($LASTEXITCODE -ne 0) {
         throw "Python google-auth token refresh failed with exit code $LASTEXITCODE"
     }

@@ -140,6 +140,7 @@ class TestSilentWindowsSync(unittest.TestCase):
                 template_id="t",
             )
             with mock.patch.object(client_mod.os, "name", "nt"), \
+                 mock.patch.object(client_mod, "google_auth", None), \
                  mock.patch.object(client_mod.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True), \
                  mock.patch.object(client_mod.subprocess, "STARTUPINFO", _FakeStartupInfo, create=True), \
                  mock.patch.object(client_mod.subprocess, "STARTF_USESHOWWINDOW", 0x1, create=True), \

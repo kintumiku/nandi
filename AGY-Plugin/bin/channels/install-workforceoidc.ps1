@@ -153,7 +153,7 @@ function Install-ChannelCredentialArtifacts {
         @{
             executable = @{
                 command = ($EntraCmdPath -replace "\\", "/")
-                timeout_millis = 10000
+                timeout_millis = 30000
                 output_file = "__USER_OUTPUT_FILE__"
             }
         }
@@ -167,7 +167,7 @@ function Install-ChannelCredentialArtifacts {
         @{
             executable = @{
                 command = $ExecCmd
-                timeout_millis = 10000
+                timeout_millis = 30000
                 output_file = "__USER_OUTPUT_FILE__"
             }
         }
