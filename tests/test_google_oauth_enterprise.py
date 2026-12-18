@@ -26,6 +26,8 @@ class TestGoogleOAuthEnterpriseChannel(unittest.TestCase):
         self.assertIn('@("WorkforceOIDC", "WorkloadX509", "GoogleOAuth")', installer)
         self.assertIn('if ($AuthMode -eq "WorkforceOIDC")', installer)
         self.assertIn('if (-not [string]::IsNullOrWhiteSpace($WifProviderName))', installer)
+        self.assertIn('modelarmor.$Location.rep.googleapis.com', installer)
+        self.assertIn('Set-YamlQuotedScalar -YamlText $CfgText -Key "endpoint" -Value $ModelArmorEndpoint', installer)
 
     def test_googleoauth_channel_modules_exist_with_expected_contracts(self) -> None:
         install_mod = (PLUGIN_ROOT / "bin" / "channels" / "install-googleoauth.ps1").read_text(encoding="utf-8-sig")

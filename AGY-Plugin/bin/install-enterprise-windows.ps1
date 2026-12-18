@@ -773,9 +773,15 @@ if (-not (Test-Path $ConfigYamlPath -PathType Leaf)) {
     throw "config.yaml not found at $ConfigYamlPath"
 }
 $CfgText = [System.IO.File]::ReadAllText($ConfigYamlPath, $Utf8NoBom)
+$ModelArmorEndpoint = if ($Location -eq "global") {
+    "modelarmor.googleapis.com"
+} else {
+    "modelarmor.$Location.rep.googleapis.com"
+}
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "project_id" -Value $ProjectId
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "location" -Value $Location
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "template_id" -Value $TemplateId
+$CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "endpoint" -Value $ModelArmorEndpoint
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "token_file" -Value $TokenFileSetting
 $CfgText = Set-YamlQuotedScalar -YamlText $CfgText -Key "token_file_max_age_seconds" -Value ([string]$TokenFileMaxAgeSeconds)
 Write-Utf8NoBom -Path $ConfigYamlPath -Content $CfgText
