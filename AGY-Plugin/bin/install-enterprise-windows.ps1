@@ -12,7 +12,7 @@ param(
 
     [string]$Location = "asia-south1",
     [string]$TemplateId = "Nandi-compliance-template",
-    [ValidateSet("fsi-model-armor-guard", "fsi-unified-guard")]
+    [ValidateSet("fsi-model-armor-guard", "fsi-unified-guard", "fsi-pii-guard")]
     [string]$GuardProfile = "fsi-model-armor-guard",
     [string]$CustomCaPemPath = "",
     [string]$WorkloadAudience = "",
@@ -47,21 +47,23 @@ foreach ($PyEnvVar in @("PYTHONHOME", "PYTHONPATH")) {
 
 function Show-Usage {
     Write-Host @"
-Usage: .\install-enterprise-windows.ps1 -AuthMode <WorkforceOIDC|WorkloadX509> -WifProvider <PROVIDER> -ProjectId <PROJECT_ID> [OPTIONS]
+Usage: .\install-enterprise-windows.ps1 -AuthMode <WorkforceOIDC|WorkloadX509|GoogleOAuth> -ProjectId <PROJECT_ID> [OPTIONS]
 
 Required for all modes:
-  -AuthMode            WorkforceOIDC (Arch 1) or WorkloadX509 (Arch 2)
-  -WifProvider         locations/global/workforcePools/<POOL>/providers/<PROVIDER>
+  -AuthMode            WorkforceOIDC (Arch 1), WorkloadX509 (Arch 2), or GoogleOAuth (Native Google ADC)
   -ProjectId           GCP Project ID
 
 Additional required parameters by mode:
-  WorkforceOIDC:       -ProjectNumber <NUMERIC_PROJECT_NUMBER>
+  WorkforceOIDC:       -WifProvider locations/global/workforcePools/<POOL>/providers/<PROVIDER>
+                       -ProjectNumber <NUMERIC_PROJECT_NUMBER>
                        and ONE token source:
                          -EntraTenantId <TID> -EntraClientId <CID> (Recommended: Windows WAM)
                          -IdpTokenExecutable <CMD>                 (Custom IdP helper)
                          -IdpTokenFile <PATH>                      (Pilot static JWT file)
   WorkloadX509:        -WorkloadAudience //iam.googleapis.com/projects/<NUM>/locations/global/workloadIdentityPools/<POOL>/providers/<PROV>
+                       (optional: -WifProvider if using federated Antigravity login; omit for native Google OAuth login)
                        (optional: -ServiceAccountEmail <SA_EMAIL> for Option 2A; omit for Option 2B)
+  GoogleOAuth:         (no -WifProvider needed; uses standard gcloud ADC at %APPDATA%\gcloud\application_default_credentials.json)
 
 Optional flags:
   -Location            Model Armor region (default: asia-south1)
@@ -121,19 +123,23 @@ function Read-RequiredParam {
 }
 
 $MissingErrors = New-Object System.Collections.Generic.List[string]
-if ([string]::IsNullOrWhiteSpace($AuthMode) -or ($AuthMode -notin @("WorkforceOIDC", "WorkloadX509"))) {
+if ([string]::IsNullOrWhiteSpace($AuthMode) -or ($AuthMode -notin @("WorkforceOIDC", "WorkloadX509", "GoogleOAuth"))) {
     if ($IsInteractive -and [string]::IsNullOrWhiteSpace($AuthMode)) {
-        $AuthMode = Read-RequiredParam -PromptLabel "Select AuthMode (WorkforceOIDC or WorkloadX509)" -ExampleHint "WorkforceOIDC" -AllowedValues @("WorkforceOIDC", "WorkloadX509")
+        $AuthMode = Read-RequiredParam -PromptLabel "Select AuthMode (WorkforceOIDC, WorkloadX509, or GoogleOAuth)" -ExampleHint "WorkforceOIDC" -AllowedValues @("WorkforceOIDC", "WorkloadX509", "GoogleOAuth")
     } else {
-        $MissingErrors.Add("-AuthMode is required and must be 'WorkforceOIDC' or 'WorkloadX509'.")
+        $MissingErrors.Add("-AuthMode is required and must be 'WorkforceOIDC', 'WorkloadX509', or 'GoogleOAuth'.")
     }
 }
-if ([string]::IsNullOrWhiteSpace($WifProvider) -or ($WifProvider -notmatch $WifProviderRegex)) {
-    if ($IsInteractive -and [string]::IsNullOrWhiteSpace($WifProvider)) {
-        $WifProvider = Read-RequiredParam -PromptLabel "Enter Workforce Identity Provider (-WifProvider)" -ExampleHint "locations/global/workforcePools/my-pool/providers/my-provider" -ValidationRegex $WifProviderRegex -ValidationError "Expected format: locations/<loc>/workforcePools/<pool>/providers/<provider>"
-    } else {
-        $MissingErrors.Add("-WifProvider is required (expected: locations/<loc>/workforcePools/<pool>/providers/<provider>).")
+if ($AuthMode -eq "WorkforceOIDC") {
+    if ([string]::IsNullOrWhiteSpace($WifProvider) -or ($WifProvider -notmatch $WifProviderRegex)) {
+        if ($IsInteractive -and [string]::IsNullOrWhiteSpace($WifProvider)) {
+            $WifProvider = Read-RequiredParam -PromptLabel "Enter Workforce Identity Provider (-WifProvider)" -ExampleHint "locations/global/workforcePools/my-pool/providers/my-provider" -ValidationRegex $WifProviderRegex -ValidationError "Expected format: locations/<loc>/workforcePools/<pool>/providers/<provider>"
+        } else {
+            $MissingErrors.Add("-WifProvider is required for AuthMode=WorkforceOIDC (expected: locations/<loc>/workforcePools/<pool>/providers/<provider>).")
+        }
     }
+} elseif ((-not [string]::IsNullOrWhiteSpace($WifProvider)) -and ($WifProvider -notmatch $WifProviderRegex)) {
+    $MissingErrors.Add("Invalid -WifProvider '$WifProvider' (expected: locations/<loc>/workforcePools/<pool>/providers/<provider>).")
 }
 if ([string]::IsNullOrWhiteSpace($ProjectId) -or ($ProjectId.Trim() -eq "YOUR_GCP_PROJECT_ID")) {
     if ($IsInteractive -and [string]::IsNullOrWhiteSpace($ProjectId)) {
@@ -323,7 +329,7 @@ function ConvertTo-OrderedHashtable {
 function Test-AdminSettingsObject {
     param(
         [Parameter(Mandatory = $true)][System.Collections.IDictionary]$Settings,
-        [Parameter(Mandatory = $true)][string]$ExpectedWifProvider,
+        [string]$ExpectedWifProvider = "",
         [string]$AuthModeName = "",
         [string]$CustomCaPath = "",
         [switch]$WarnOnWifDrift
@@ -345,7 +351,7 @@ function Test-AdminSettingsObject {
         if (($HasProj -or $HasLoc) -and (-not ($HasProj -and $HasLoc -and $HasLic))) {
             throw "Invalid existing admin_settings.json: authControls.gcpProjectId and authControls.gcpLocation require all three of gcpProjectId, gcpLocation (global|us|eu), and licenseType (enterprise|paygo), otherwise Antigravity fails closed."
         }
-        if ($WarnOnWifDrift -and (-not $GatewayEnabled) -and $Auth.Contains("wifProvider")) {
+        if ($WarnOnWifDrift -and (-not $GatewayEnabled) -and (-not [string]::IsNullOrWhiteSpace($ExpectedWifProvider)) -and $Auth.Contains("wifProvider")) {
             $ExistingWif = ([string]$Auth["wifProvider"]).Trim() -replace '^//iam\.googleapis\.com/', ''
             if (-not [string]::IsNullOrWhiteSpace($ExistingWif) -and ($ExistingWif -ne $ExpectedWifProvider)) {
                 Write-Warning "Existing admin_settings.json authControls.wifProvider ('$ExistingWif') differs from -WifProvider ('$ExpectedWifProvider')."
@@ -743,11 +749,13 @@ if ($SkipAdminSettings) {
         $AdminSettings["caCertPath"] = $CombinedCaPath
     }
 
-    if (-not ($AdminSettings.Contains("authControls") -and ($AdminSettings["authControls"] -is [System.Collections.IDictionary]))) {
-        $AdminSettings["authControls"] = [ordered]@{}
+    if (-not [string]::IsNullOrWhiteSpace($WifProviderName)) {
+        if (-not ($AdminSettings.Contains("authControls") -and ($AdminSettings["authControls"] -is [System.Collections.IDictionary]))) {
+            $AdminSettings["authControls"] = [ordered]@{}
+        }
+        $AdminSettings["authControls"]["wifProvider"] = $WifProviderName
+        $AdminSettings["authControls"]["disableConsumerLogin"] = $true
     }
-    $AdminSettings["authControls"]["wifProvider"] = $WifProviderName
-    $AdminSettings["authControls"]["disableConsumerLogin"] = $true
 
     if (-not ($AdminSettings.Contains("pluginControls") -and ($AdminSettings["pluginControls"] -is [System.Collections.IDictionary]))) {
         $AdminSettings["pluginControls"] = [ordered]@{}
@@ -774,12 +782,16 @@ Write-Utf8NoBom -Path $ConfigYamlPath -Content $CfgText
 
 # Stage 5: Seed hooks.golden.json and existing user profiles.
 Write-Host "[Stage 5/6] Seeding golden hooks.json for existing user profiles..."
-$HookScriptPath = if ($GuardProfile -eq "fsi-unified-guard") {
-    Join-Path $DestPlugin "src\hooks\combined_guard_hook.py"
-} else {
-    Join-Path $DestPlugin "src\hooks\model_armor_hook.py"
+$HookScriptPath = switch ($GuardProfile) {
+    "fsi-unified-guard" { Join-Path $DestPlugin "src\hooks\combined_guard_hook.py" }
+    "fsi-pii-guard"     { Join-Path $DestPlugin "src\hooks\pii_hook.py" }
+    default             { Join-Path $DestPlugin "src\hooks\model_armor_hook.py" }
 }
-$HookTimeoutSeconds = if ($GuardProfile -eq "fsi-unified-guard") { 35 } else { 30 }
+$HookTimeoutSeconds = switch ($GuardProfile) {
+    "fsi-unified-guard" { 35 }
+    "fsi-pii-guard"     { 15 }
+    default             { 30 }
+}
 $HookCmdPrefix = "`"$VenvPython`" -E `"$HookScriptPath`""
 $GoldenHooksObj = @{
     $GuardProfile = @{
